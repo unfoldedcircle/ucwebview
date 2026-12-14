@@ -448,6 +448,7 @@ filters no keys, so they reach the page also while a text field has the focus. W
 | BrowserForward     | `XF86Forward` 0x1008ff27                 | 167 (KEY_FORWARD)           | BrowserForward      | 167         |       |
 | BrowserRefresh     | `XF86Refresh` 0x1008ff29                 | 181 (KEY_REFRESH)           | BrowserRefresh      | 168         |       |
 | BrowserStop        | `XF86Stop` 0x1008ff28                    | 136 (KEY_STOP)              | BrowserStop         | 169         |       |
+| BrowserHome        | `XF86HomePage` 0x1008ff18                | 180 (KEY_HOMEPAGE)          | BrowserHome         | 172         |       |
 | Exit               | `XF86Close` 0x1008ff56                   | **182** (KEY_EXIT)          | Unidentified        | 0           | yes   |
 | AudioVolumeUp      | `XF86AudioRaiseVolume` 0x1008ff13        | 123 (KEY_VOLUMEUP)          | AudioVolumeUp       | 175         |       |
 | AudioVolumeDown    | `XF86AudioLowerVolume` 0x1008ff11        | 122 (KEY_VOLUMEDOWN)        | AudioVolumeDown     | 174         |       |
