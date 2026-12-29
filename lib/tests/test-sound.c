@@ -39,9 +39,11 @@ test_configured (void)
 static void
 test_value_softvol (void)
 {
-    g_assert_cmpfloat (UC_SOUND_DEFAULT_VOLUME, ==, 0.5);
+    g_assert_cmpfloat (UC_SOUND_DEFAULT_VOLUME, ==, 0.8);
     g_assert_cmpint (uc_sound_value (0.0, &softvol), ==, 0);
     g_assert_cmpint (uc_sound_value (1.0, &softvol), ==, 255);
+    /* the default: -1.94 dB, 245 is -2.0 dB */
+    g_assert_cmpint (uc_sound_value (0.8, &softvol), ==, 245);
     /* -6.02 dB, the plugin's step is 0.2 dB: 225 is -6.0 dB */
     g_assert_cmpint (uc_sound_value (0.5, &softvol), ==, 225);
     /* -40 dB */
@@ -231,19 +233,19 @@ test_start_default (void)
     gboolean from_host = TRUE;
     long value, max;
 
-    g_assert_cmpfloat (uc_sound_get_volume (sound, &from_host), ==, 0.5);
+    g_assert_cmpfloat (uc_sound_get_volume (sound, &from_host), ==, 0.8);
     g_assert_false (from_host);
     g_assert_cmpint (uc_sound_start (sound), ==, UC_SOUND_APPLIED);
-    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.5;");
-    g_assert_cmpfloat (fake.written, ==, 0.5);
+    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.8;");
+    g_assert_cmpfloat (fake.written, ==, 0.8);
     uc_sound_get_written (sound, &value, &max);
-    g_assert_cmpint (value, ==, 225);
+    g_assert_cmpint (value, ==, 245);
     g_assert_cmpint (max, ==, 255);
     /* every start opens the control PCM and writes again: the control keeps the last value of any earlier host */
     fake.written = 1.0;
     g_assert_cmpint (uc_sound_start (sound), ==, UC_SOUND_APPLIED);
-    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.5;");
-    g_assert_cmpfloat (fake.written, ==, 0.5);
+    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.8;");
+    g_assert_cmpfloat (fake.written, ==, 0.8);
     /* nothing to try again */
     g_assert_cmpint (uc_sound_retry (sound), ==, UC_SOUND_APPLIED);
     fake_expect (&fake, "");
@@ -279,9 +281,9 @@ test_set_after_start (void)
     UcSound *sound = fake_new (&fake);
 
     g_assert_cmpint (uc_sound_start (sound), ==, UC_SOUND_APPLIED);
-    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.5;");
-    g_assert_cmpint (uc_sound_set_volume (sound, 0.8), ==, 0);
-    fake_expect (&fake, "write Page Playback Volume 0.8;");
+    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.8;");
+    g_assert_cmpint (uc_sound_set_volume (sound, 0.5), ==, 0);
+    fake_expect (&fake, "write Page Playback Volume 0.5;");
     g_assert_cmpint (uc_sound_set_volume (sound, 0.0), ==, 0);
     fake_expect (&fake, "write Page Playback Volume 0;");
     g_assert_cmpfloat (fake.written, ==, 0.0);
@@ -310,7 +312,7 @@ test_create_fails (void)
 
     fake.create_error = -ENOENT;
     g_assert_cmpint (uc_sound_start (sound), ==, UC_SOUND_FAILED);
-    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.5;");
+    fake_expect (&fake, "create pages_control;write Page Playback Volume 0.8;");
     g_assert_cmpint (uc_sound_get_error (sound), ==, -ENOENT);
     g_assert_cmpint (uc_sound_get_state (sound), ==, UC_SOUND_FAILED);
     g_assert_cmpint (uc_sound_set_volume (sound, 0.3), ==, -1);
@@ -339,14 +341,14 @@ test_write_fails (void)
     fake.exists = TRUE;
     fake.create_error = -ENOENT;
     g_assert_cmpint (uc_sound_start (sound), ==, UC_SOUND_APPLIED);
-    g_assert_cmpfloat (fake.written, ==, 0.5);
+    g_assert_cmpfloat (fake.written, ==, 0.8);
     g_string_truncate (fake.log, 0);
     fake.write_error = -EPERM;
     g_assert_cmpint (uc_sound_set_volume (sound, 0.9), ==, -1);
     fake_expect (&fake, "write Page Playback Volume 0.9;");
     g_assert_cmpint (uc_sound_get_error (sound), ==, -EPERM);
     g_assert_cmpint (uc_sound_get_state (sound), ==, UC_SOUND_FAILED);
-    g_assert_cmpfloat (fake.written, ==, 0.5);
+    g_assert_cmpfloat (fake.written, ==, 0.8);
     fake.write_error = 0;
     g_assert_cmpint (uc_sound_retry (sound), ==, UC_SOUND_APPLIED);
     g_assert_cmpfloat (fake.written, ==, 0.9);

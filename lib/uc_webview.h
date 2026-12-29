@@ -986,7 +986,7 @@ int uc_webview_global_clear_data(unsigned types, uc_webview_done_cb cb, void *us
  * volume control of its own), UC_WEBVIEW_AUDIO_CONTROL_PCM (a PCM with the same control that needs no sound card:
  * the library opens it to have the control created) and UC_WEBVIEW_AUDIO_VOLUME_CONTROL (the control's name); the
  * package README, "Page sound", has the configuration. The library writes the control: at once when this function is
- * called, and at every uc_webview_global_init(), where a host that never called this function gets 0.5. A change
+ * called, and at every uc_webview_global_init(), where a host that never called this function gets 0.8. A change
  * applies to sound that is playing, within the latency of the system's playback chain, as a step (no ramp).
  * Returns 0 when the control has the level. -1 when the system has no page volume (one of the variables is not set,
  * or the library was built without ALSA: nothing changes then, pages play as without this function), when the

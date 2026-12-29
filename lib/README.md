@@ -1492,6 +1492,7 @@ the range the control reports (its integer range and its dB range):
 | `volume` | Gain | Control value with softvol's default range (0..255) |
 |----------|------|------|
 | 1.0 | 0 dB, the samples pass unchanged | 255 |
+| 0.8 (the default) | -2.0 dB | 245 |
 | 0.5 | -6.0 dB | 225 |
 | 0.25 | -12.0 dB | 195 |
 | 0.1 | -20 dB | 155 |
@@ -1508,11 +1509,11 @@ all of them play through the one control.
 **When the library writes.** At every `uc_webview_global_set_volume()`, at once, also before
 `uc_webview_global_init()`: a missing control is created first. And at every `uc_webview_global_init()`: it opens
 the control PCM, so that the plugin creates the control or checks the one that is there, and writes the level, the
-host's or 0.5 when the host has set none. The library owns the level because nothing else gives a sane start: a new
+host's or 0.8 when the host has set none. The library owns the level because nothing else gives a sane start: a new
 control starts at the plugin's 0 dB, the full level (`pcm_softvol.c:745-748`), and a system that saves and restores
 mixer state brings back whatever was written last, by any host. So a host that knows nothing of the function (one
-built before 0.12.0) plays pages at half level on such a system, and never at a level another host left behind. A
-level the library could not write at the start is tried again before each view is created.
+built before 0.12.0) plays pages at the default level on such a system, and never at a level another host left behind.
+A level the library could not write at the start is tried again before each view is created.
 
 `uc_webview_global_set_volume()` returns 0 when the control has the level, and -1 when the system has no page volume
 (one of the variables is missing, or the library was built with `WITH_ALSA=0`), when the control could not be created
@@ -1688,9 +1689,9 @@ change (`ucwebview: device state screen off, battery, power-saver, 42 %`). The s
 throttling (`hidden pages throttled`).
 
 Page sound (0.12.0) logs the level and the names the system gave, which are configuration, not user data:
-`ucwebview: page volume 50 % (default until the host sets one): control "Page Playback Volume" set to 225 of 255`
+`ucwebview: page volume 80 % (default until the host sets one): control "Page Playback Volume" set to 245 of 255`
 at the start and `page volume 30 % (host): ...` for every call of the host; a failure as a warning,
-`cannot set the page volume to 50 %: control "..." of the PCM "...": No such file or directory. Pages play at the
+`cannot set the page volume to 80 %: control "..." of the PCM "...": No such file or directory. Pages play at the
 level the control has`; `the page volume needs UC_WEBVIEW_AUDIO_PCM, UC_WEBVIEW_AUDIO_CONTROL_PCM and
 UC_WEBVIEW_AUDIO_VOLUME_CONTROL: only 2 of them set, ignored`; and the start line `ucwebview: page sound: page volume
 set, audio and video with sound pause while their page is hidden` (or `no page volume on this system`, `no page
@@ -2296,8 +2297,8 @@ journalctl -u <host unit> -b | grep 'load failed'                   # "ucwebview
 journalctl -u <host unit> -b | grep -E 'hidden pages throttled|device API'   # the start line ends "hidden pages throttled"; "device API on (...)" for a web view with device_api
 # page sound (0.12.0)
 ucwebview-test --sound-test; echo $?                                   # one PASS line per step, "sound-test: 18 passed, 0 failed, 0 left out: ok", 0; the test plays silence
-journalctl -u <host unit> -b | grep -E 'page sound|page volume'     # "page volume 50 % (...): control <name> set to 225 of 255" (the host's level, or the default), "page sound: page volume set, audio and video with sound pause while their page is hidden"
-amixer -c <card> cget name='<the control of UC_WEBVIEW_AUDIO_VOLUME_CONTROL>'   # the value of the log line, "values=225,225" for 50 %; it follows the host's setting while a page plays
+journalctl -u <host unit> -b | grep -E 'page sound|page volume'     # "page volume 80 % (...): control <name> set to 245 of 255" (the host's level, or the default), "page sound: page volume set, audio and video with sound pause while their page is hidden"
+amixer -c <card> cget name='<the control of UC_WEBVIEW_AUDIO_VOLUME_CONTROL>'   # the value of the log line, "values=245,245" for 80 %; it follows the host's setting while a page plays
 ucwebview-test --volume 0.1 <a page that plays sound> --loop 20       # with the three variables in the environment: "page volume 0.10: uc_webview_global_set_volume() returned 0", the page is quiet (-20 dB); /proc/<pid>/environ of the web process does not show the variable the extension sets
 readelf -d /usr/lib/libucwebview.so.1 | grep NEEDED  # WPEWebKit-2.0, gio, gobject, glib, gmodule, soup-3.0, EGL, libc; since 0.12.0 also asound and m
 ```

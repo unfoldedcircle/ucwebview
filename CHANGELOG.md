@@ -16,7 +16,7 @@ a patch release changes behaviour without a new export or type.
   PCM of their own with a volume control and names it to the library in three environment variables
   (`UC_WEBVIEW_AUDIO_PCM`, `UC_WEBVIEW_AUDIO_CONTROL_PCM`, `UC_WEBVIEW_AUDIO_VOLUME_CONTROL`; the configuration is in
   lib/README.md, "Page sound"). The library creates the control without opening the sound hardware and writes the
-  level at every `uc_webview_global_init()`, 0.5 until the host sets one, and at every call, also before the
+  level at every `uc_webview_global_init()`, 0.8 until the host sets one, and at every call, also before the
   initialisation and from any thread. On a system without the three variables nothing changes and the function
   returns -1. The library's web process extension tells the web processes which PCM to play to.
 - libucwebview: `uc_webview_global_set_background_playback(allowed)` decides whether audio and video with sound keep

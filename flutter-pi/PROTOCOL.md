@@ -184,7 +184,7 @@ arguments listed and reply `noView` for an unknown one.
   0.5 is -6 dB (an app with a 0..100 setting passes `value / 100`). A value outside 0..1 is `badArguments`. It does
   not touch the app's own sound, and pages cannot see it. The level applies at once, also to sound that is playing,
   as a step. The library keeps it and writes it again when it starts; an app that never calls the method gets the
-  library's default, 0.5. The reply is `refused` when the library returned -1: the system has no page volume (the
+  library's default, 0.8. The reply is `refused` when the library returned -1: the system has no page volume (the
   library needs three environment variables and an ALSA configuration from the system, see the package README of
   the library, "Page sound"), or its control could not be written (the library's log says why). Pages then play as
   they would without the method.

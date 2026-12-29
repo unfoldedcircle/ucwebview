@@ -42,8 +42,8 @@ G_BEGIN_DECLS
 /* what the system's ALSA configuration reads in a web process */
 #define UC_SOUND_ENV_PAGE_PCM    "UC_WEBVIEW_PAGE_PCM"
 
-/* the level until the host sets one: half, a linear factor (-6 dB) */
-#define UC_SOUND_DEFAULT_VOLUME 0.5
+/* the level until the host sets one: a linear factor (-1.94 dB) */
+#define UC_SOUND_DEFAULT_VOLUME 0.8
 
 /* WebKit's setting behind uc_webview_global_set_background_playback() (UnifiedWebPreferences.yaml, status embedder,
  * default false): while it is on, a media element with sound pauses when its page is hidden and goes on when the
@@ -74,7 +74,7 @@ typedef struct {
  * below 0 dB), 0.5 is -6.02 dB, 0.01 is -40 dB, 0 is the lowest value, which the softvol plugin plays as silence
  * (pcm_softvol.c:328-331). A volume above 0 never gives the lowest value: only 0 is silent. volume is clamped to
  * 0..1; NaN counts as 0. Without dB information the factor is applied to the integer range. With the softvol
- * plugin's default range (-51 dB .. 0 dB in 256 steps) 0.5 gives 225 and 0.01 gives 55.
+ * plugin's default range (-51 dB .. 0 dB in 256 steps) 0.8 gives 245, 0.5 gives 225 and 0.01 gives 55.
  */
 long uc_sound_value (double volume, const UcSoundRange *range);
 
