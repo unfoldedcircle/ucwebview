@@ -30,7 +30,7 @@ ASAN_FLAGS  = -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize
 CORE_HDRS = core/ucfl_codec.h core/ucfl_protocol.h core/ucfl_loader.h core/ucfl_views.h core/ucfl_dump.h \
             core/ucfl_pacing.h core/ucfl_host.h ../lib/uc_webview.h
 FAKES     = tests/fake-ok.so tests/fake-old.so tests/fake-abi2.so tests/fake-incomplete.so \
-            tests/fake-no-device-state.so
+            tests/fake-no-device-state.so tests/fake-no-sound.so
 TESTS     = tests/test-codec tests/test-protocol tests/test-loader tests/test-views tests/test-dump tests/test-pacing \
             tests/test-host tests/test-glib-loop
 
@@ -76,6 +76,8 @@ tests/fake-incomplete.so: tests/fake-ucwebview.c ../lib/uc_webview.h
 	$(CC) $(ALL_CFLAGS) $(FAKE_FLAGS) -DFAKE_INCOMPLETE -o $@ tests/fake-ucwebview.c $(LDFLAGS)
 tests/fake-no-device-state.so: tests/fake-ucwebview.c ../lib/uc_webview.h
 	$(CC) $(ALL_CFLAGS) $(FAKE_FLAGS) -DFAKE_NO_DEVICE_STATE -o $@ tests/fake-ucwebview.c $(LDFLAGS)
+tests/fake-no-sound.so: tests/fake-ucwebview.c ../lib/uc_webview.h
+	$(CC) $(ALL_CFLAGS) $(FAKE_FLAGS) -DFAKE_NO_SOUND -o $@ tests/fake-ucwebview.c $(LDFLAGS)
 
 check: $(TESTS) $(FAKES)
 	@for t in $(TESTS); do echo "== $$t"; ./$$t || exit 1; done

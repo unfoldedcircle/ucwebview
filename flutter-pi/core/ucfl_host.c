@@ -712,6 +712,10 @@ static unsigned feature_of(enum ucfl_method method)
         return UCFL_FEATURE_COOKIES;
     case UCFL_METHOD_CLEAR_DATA:
         return UCFL_FEATURE_CLEAR_DATA;
+    case UCFL_METHOD_SET_VOLUME:
+        return UCFL_FEATURE_VOLUME;
+    case UCFL_METHOD_SET_BACKGROUND_PLAYBACK:
+        return UCFL_FEATURE_BACKGROUND_PLAYBACK;
     case UCFL_METHOD_SET_MAGNIFICATION:
         return UCFL_FEATURE_PINCH_ZOOM;
     case UCFL_METHOD_WHEN_RENDERED:
@@ -1063,6 +1067,16 @@ static void handle_call(struct ucfl_host *host, const struct ucfl_call *call, vo
     case UCFL_METHOD_SET_TLS_ERRORS_POLICY:
         put_result(&w, host->lib.global_set_tls_errors_policy(call->set_tls_errors_policy.ignore),
                    "the library refused the policy");
+        break;
+    case UCFL_METHOD_SET_VOLUME:
+        /* the library keeps the value and writes it again when it starts; -1: the system has no page volume, or its
+         * control could not be written (the library logs that) */
+        put_result(&w, host->lib.global_set_volume(call->set_volume.volume),
+                   "the library did not set the page volume (a system without one, or see its log)");
+        break;
+    case UCFL_METHOD_SET_BACKGROUND_PLAYBACK:
+        put_result(&w, host->lib.global_set_background_playback(call->set_background_playback.allowed),
+                   "the library refused the background playback setting");
         break;
     case UCFL_METHOD_ALLOW_CERTIFICATE:
         /* the library logs the exception it takes, or why it refused it */

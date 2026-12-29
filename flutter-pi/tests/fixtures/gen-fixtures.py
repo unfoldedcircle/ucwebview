@@ -117,6 +117,8 @@ FIXTURES = {
     'call-set-refresh-rate.bin': ('call', C, 'setRefreshRate', {'hz': 50.0}),
     'call-set-color-scheme.bin': ('call', C, 'setColorScheme', {'scheme': 'dark'}),
     'call-set-tls-errors-policy.bin': ('call', C, 'setTlsErrorsPolicy', {'ignore': True}),
+    'call-set-volume.bin': ('call', C, 'setVolume', {'volume': 0.5}),
+    'call-set-background-playback.bin': ('call', C, 'setBackgroundPlayback', {'allowed': True}),
     'call-allow-certificate.bin': ('call', C, 'allowCertificate', {'host': '192.168.1.20', 'sha256': HEX}),
     'call-set-cookies.bin': ('call', C, 'setCookies', {
         'url': 'https://example.com/',
@@ -190,7 +192,7 @@ FIXTURES = {
         'protocol': 1, 'available': True, 'reason': None, 'library': '9.9.9-fake', 'abi': 1,
         'features': ['refreshRate', 'dragThreshold', 'newSized', 'whenRendered', 'pinchZoom', 'requests',
                      'originHeaders', 'userAgent', 'cookies', 'allowCertificate', 'tlsErrorsPolicy', 'colorScheme',
-                     'clearData', 'deviceApi']}),
+                     'clearData', 'deviceApi', 'volume', 'backgroundPlayback']}),
     'reply-initialize.bin': ('reply', C, 'initialize', {'dragThreshold': 16, 'refreshRate': 48.61}),
     'reply-create.bin': ('reply', C, 'create', {'viewId': 1, 'textureId': 2}),
     'reply-state.bin': ('reply', C, 'getState', {'uri': 'https://example.com/', 'title': 'Example', 'canGoBack': True,

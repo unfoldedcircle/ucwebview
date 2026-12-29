@@ -7,7 +7,7 @@
  * of the first release of API version 1 (every function remote-ui's webviewlibrary.cpp resolves as required); later
  * additions within the version are optional and resolved one by one (uc_webview.h, "Compatibility"), and the
  * features they make up are decided as remote-ui decides them (pinch zoom, requests and the device API need several
- * functions each, the site settings one each).
+ * functions each, the site settings and the page sound settings one each).
  *
  * The member types come from the declarations in uc_webview.h (__typeof__), so a changed signature in the header is
  * a compile error here instead of a wrong call.
@@ -83,6 +83,8 @@ struct ucfl_lib {
     UCFL_FN(set_device_state, set_device_state);                         /* 0.9.0 */
     UCFL_FN(device_event, device_event);                                 /* 0.9.0 */
     const char *(*library_version)(void);                                /* 0.11.0, hello's library */
+    UCFL_FN(global_set_volume, global_set_volume);                       /* 0.12.0 */
+    UCFL_FN(global_set_background_playback, global_set_background_playback); /* 0.12.0 */
 
     unsigned features; /* UCFL_FEATURE_* bits found */
 };
@@ -109,8 +111,10 @@ enum {
     UCFL_FEATURE_COLOR_SCHEME = 1u << 11,      /* "colorScheme": global_set_color_scheme, 0.8.0 */
     UCFL_FEATURE_CLEAR_DATA = 1u << 12,        /* "clearData": global_clear_data, 0.8.0 */
     UCFL_FEATURE_DEVICE_API = 1u << 13,        /* "deviceApi": set_device_api, set_device_state, device_event */
+    UCFL_FEATURE_VOLUME = 1u << 14,            /* "volume": global_set_volume, 0.12.0 */
+    UCFL_FEATURE_BACKGROUND_PLAYBACK = 1u << 15, /* "backgroundPlayback": global_set_background_playback, 0.12.0 */
 };
-#define UCFL_FEATURE_COUNT 14
+#define UCFL_FEATURE_COUNT 16
 
 /*
  * Loads the library from path (a soname such as UC_WEBVIEW_SONAME is searched like dlopen() does) and resolves its

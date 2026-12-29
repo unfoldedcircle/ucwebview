@@ -26,6 +26,8 @@ static const struct {
     [UCFL_METHOD_ALLOW_CERTIFICATE] = { "allowCertificate", false, false },
     [UCFL_METHOD_SET_COOKIES] = { "setCookies", false, false },
     [UCFL_METHOD_CLEAR_DATA] = { "clearData", false, false },
+    [UCFL_METHOD_SET_VOLUME] = { "setVolume", false, false },
+    [UCFL_METHOD_SET_BACKGROUND_PLAYBACK] = { "setBackgroundPlayback", false, false },
     [UCFL_METHOD_STATS] = { "stats", false, false },
     [UCFL_METHOD_CREATE] = { "create", false, false },
     [UCFL_METHOD_DISPOSE] = { "dispose", false, true },
@@ -309,6 +311,13 @@ static int parse_args(const struct ucfl_value *args, struct ucfl_call *call, con
         call->clear_data.types = ucfl_value_is_string(scope, "all") ? UC_WEBVIEW_DATA_ALL : UC_WEBVIEW_DATA_CACHE;
         return 0;
     }
+    case UCFL_METHOD_SET_VOLUME:
+        NEED(get_number(args, "volume", &d) && d >= 0 && d <= 1, "volume: a number in [0, 1] is required");
+        call->set_volume.volume = d;
+        return 0;
+    case UCFL_METHOD_SET_BACKGROUND_PLAYBACK:
+        NEED(get_bool(args, "allowed", &call->set_background_playback.allowed), "allowed: a bool is required");
+        return 0;
     case UCFL_METHOD_CREATE:
         NEED(get_int(args, "width", 1, 16384, &v), "width: an int 1..16384 is required");
         call->create.width = (int) v;

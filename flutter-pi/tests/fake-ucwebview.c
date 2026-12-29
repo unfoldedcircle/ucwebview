@@ -23,6 +23,7 @@
  *   FAKE_INCOMPLETE       lacks uc_webview_key (a required function)
  *   FAKE_OLD              lacks every optional function (a library of the first release)
  *   FAKE_NO_DEVICE_STATE  lacks uc_webview_set_device_state (the device API is incomplete)
+ *   FAKE_NO_SOUND         lacks uc_webview_global_set_volume and _set_background_playback (a library before 0.12.0)
  */
 #include "uc_webview.h"
 
@@ -405,4 +406,17 @@ EXPORT int uc_webview_device_event(uc_webview *wv, const char *type, int64_t sle
     return 0;
 }
 EXPORT const char *uc_webview_library_version(void) { return "9.9.9-fake"; }
+#ifndef FAKE_NO_SOUND
+EXPORT int uc_webview_global_set_volume(double volume)
+{
+    record("global_set_volume %g", volume);
+    /* a system without a page volume */
+    return failing("global_set_volume") ? -1 : 0;
+}
+EXPORT int uc_webview_global_set_background_playback(int allowed)
+{
+    record("global_set_background_playback %d", allowed);
+    return failing("global_set_background_playback") ? -1 : 0;
+}
+#endif
 #endif

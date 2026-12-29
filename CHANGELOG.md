@@ -22,6 +22,9 @@ a patch release changes behaviour without a new export or type.
 - libucwebview: `uc_webview_global_set_background_playback(allowed)` decides whether audio and video with sound keep
   playing while their page is hidden (the view is unmapped), for pages loaded after the call. Both functions are new
   exports within API version 1 (54 instead of 52): hosts resolve them with `dlsym()`, an older library has neither.
+- flutter-pi plugin: the methods `setVolume` (`volume: double`, 0..1) and `setBackgroundPlayback` (`allowed: bool`)
+  with the features `volume` and `backgroundPlayback`; both may come before `initialize`. The protocol version stays
+  1; two new golden files (87).
 - ucwebview-test: `--sound-test` checks the sound of hidden pages, the fullscreen rule and the background playback
   setting with a page that plays silence; `--volume F` and `--background-playback 0|1` pass the settings to the
   library in every mode; `--selftest` covers the two functions before the initialisation.

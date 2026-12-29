@@ -73,13 +73,16 @@ static const struct symbol {
     OPTIONAL(set_device_state, set_device_state),
     OPTIONAL(device_event, device_event),
     OPTIONAL(library_version, library_version),
+    OPTIONAL(global_set_volume, global_set_volume),
+    OPTIONAL(global_set_background_playback, global_set_background_playback),
 };
 
 /* the names of the feature bits, in bit order */
 static const char *const feature_names[UCFL_FEATURE_COUNT] = {
     "refreshRate",      "dragThreshold",   "newSized",    "whenRendered", "pinchZoom",
     "requests",         "originHeaders",   "userAgent",   "cookies",      "allowCertificate",
-    "tlsErrorsPolicy",  "colorScheme",     "clearData",   "deviceApi",
+    "tlsErrorsPolicy",  "colorScheme",     "clearData",   "deviceApi",    "volume",
+    "backgroundPlayback",
 };
 
 unsigned ucfl_lib_features(const struct ucfl_lib *lib)
@@ -118,6 +121,10 @@ unsigned ucfl_lib_features(const struct ucfl_lib *lib)
     /* WebViewLibrary::deviceApiAvailable(): all three */
     if (lib->set_device_api && lib->set_device_state && lib->device_event)
         f |= UCFL_FEATURE_DEVICE_API;
+    if (lib->global_set_volume)
+        f |= UCFL_FEATURE_VOLUME;
+    if (lib->global_set_background_playback)
+        f |= UCFL_FEATURE_BACKGROUND_PLAYBACK;
     return f;
 }
 
