@@ -23,7 +23,7 @@ Section titles name the library release that brought a feature; [CHANGELOG.md](.
 | Path | Purpose |
 |------|---------|
 | `/usr/lib/libucwebview.so.1` (+ `libucwebview.so`) | the library, exports only `uc_webview_*` (`-fvisibility=hidden`) |
-| `/usr/lib/ucwebview/web-process-extensions/libucwebview-extension.so` | the library's web process extension (0.8.0): every WPEWebProcess loads it and adds the origin headers of `uc_webview_set_origin_headers()` to requests, see "Site settings (0.8.0)"; since 0.9.0 it also creates the library's script world and starts and updates the device state of pages (`device-host-shim.js` compiled in), see "Device state for web pages (0.9.0)"; exports only `webkit_web_process_extension_initialize_with_user_data`. The directory is compiled into the library (`EXT_DIR`) |
+| `/usr/lib/ucwebview/web-process-extensions/libucwebview-extension.so` | the library's web process extension (0.8.0): every WPEWebProcess loads it and adds the origin headers of `uc_webview_set_origin_headers()` to requests, see "Site settings (0.8.0)"; since 0.9.0 it also creates the library's script world and starts and updates the device state of pages (`device-host-shim.js` compiled in), see "Device state for web pages (0.9.0)"; since 0.12.0 it names the PCM of the page volume in the web process's environment, see "Page sound (0.12.0)"; exports only `webkit_web_process_extension_initialize_with_user_data`. The directory is compiled into the library (`EXT_DIR`) |
 | `/usr/include/ucwebview/uc_webview.h` | the ABI contract (remote-ui keeps a copy, `src/webview/uc_webview.h`) |
 | `/usr/lib/pkgconfig/ucwebview.pc` | for hosts that link directly (the test tool) |
 | `/usr/bin/ucwebview-test` | command line host and test oracle, see below (`WITH_TEST=1`, the default) |
@@ -31,8 +31,10 @@ Section titles name the library release that brought a feature; [CHANGELOG.md](.
 Link dependencies of the library (`readelf -d`): `libWPEWebKit-2.0.so.1` (WPEPlatform is compiled into it in
 2.54.1, `wpe-platform-2.0.pc` has `Libs: -lWPEWebKit-2.0`), `libgio/gobject/glib-2.0`, `libEGL`, and through
 `wpe-webkit-2.0.pc` `libsoup-3.0` (called since 0.7.0) and `libgmodule-2.0`. No libgbm, libdrm, libxkbcommon, Wayland
-or libinput. The web process extension (0.8.0) links `libWPEWebKit-2.0.so.1` (`wpe-web-process-extension-2.0.pc`; the
-JavaScriptCore GLib API it calls since 0.9.0 is part of it), `libsoup-3.0` and GLib.
+or libinput. Since 0.12.0 also `libasound.so.2` (alsa-lib, for the page volume, unless the library is built with
+`WITH_ALSA=0`) and `libm`. The web process extension (0.8.0) links `libWPEWebKit-2.0.so.1`
+(`wpe-web-process-extension-2.0.pc`; the JavaScriptCore GLib API it calls since 0.9.0 is part of it), `libsoup-3.0`,
+GLib and since 0.12.0 `libm`.
 
 ## The ABI (`uc_webview.h`)
 
@@ -52,6 +54,7 @@ integers and `void *` for EGL handles; no GLib/WPE/EGL types. Compiles as C89, C
 | requests | `uc_webview_request_reply(id, accept, text)`, `uc_webview_request_auth(id, user, password)` (library 0.7.0, see "Requests (0.7.0)") |
 | site settings | library 0.8.0, see "Site settings (0.8.0)": `uc_webview_set_origin_headers(origin, names, values, count)`, `uc_webview_set_user_agent(preset, custom)`, `uc_webview_global_set_cookies(url, cookies, count, cb, user)` with `uc_webview_cookie`, `uc_webview_global_allow_certificate(host, sha256)`, `uc_webview_global_set_tls_errors_policy(ignore)`, `uc_webview_global_set_color_scheme(scheme)`, `uc_webview_global_clear_data(types, cb, user)` |
 | device state | library 0.9.0, see "Device state for web pages (0.9.0)": `uc_webview_set_device_api(enabled)`, `uc_webview_set_device_state(json)`, `uc_webview_device_event(type, slept_ms)` |
+| page sound | library 0.12.0, see "Page sound (0.12.0)": `uc_webview_global_set_volume(volume)`, `uc_webview_global_set_background_playback(allowed)` |
 | callbacks | `frame_ready`, `load_changed(event, uri)`, `title_changed`, `progress_changed`, `web_process_terminated(reason)`, `ime_focus(focused, hints, purpose, surrounding, cursor)`, `ime_cursor_area`, `cursor_changed(css_name)`, `ime_surrounding(text, cursor, anchor)`; appended in library 0.6.0, read only through `uc_webview_new_sized()`: `pinch(phase, scale, x, y)`, `magnification_changed(magnification)`; appended in library 0.7.0, the same way: `script_dialog(id, type, origin, message, default_text)`, `authenticate(id, origin, realm, scheme, flags)`, `request_cancelled(id)`, `close_requested()`, `new_window(uri, result)`, `response_refused(uri, mime_type, reason)`; appended in library 0.10.0, the same way: `load_failed_detail(uri, reason, error_domain, error_code, tls_errors, message)` (see "Load failures (0.10.0)") |
 
 Enumerations are `#define`s with the WPEPlatform/WebKit values and are `_Static_assert`ed against the real headers
@@ -85,6 +88,7 @@ new API version would make every host refuse every older library for no gain.
 | 0.9.0 | the three device state functions (see "Device state for web pages (0.9.0)"), resolved one by one like those of 0.8.0 | 51 |
 | 0.10.0 | the callback `load_failed_detail` appended (see "Load failures (0.10.0)") | 51 |
 | 0.11.0 | `uc_webview_library_version()`: the library's version string (the `VERSION` of its build), for the host's logs and bug reports | 52 |
+| 0.12.0 | `uc_webview_global_set_volume()`, `uc_webview_global_set_background_playback()` (see "Page sound (0.12.0)"), resolved one by one; `uc_webview_set_mapped(0)` ends the page's fullscreen mode | 54 |
 
 Releases in between change behaviour without a new export or type (for example 0.6.1 switches WebKit's PDF viewer
 off, 0.6.2 makes a new view's background opaque white, WebKit's own default, `WebKitWebViewWPE.cpp:226`).
@@ -145,7 +149,9 @@ context after the call. A host may answer a request from inside its callback. A 
 thread may use the
 frame's EGLImage/GL objects but must marshal the two frame calls back to the UI thread. `uc_webview_free()` is not
 allowed from a callback (logged and leaked instead of crashing). The library checks the calling thread and refuses
-calls from other threads with a `g_critical`.
+calls from other threads with a `g_critical`. Two functions may come from any thread: `uc_webview_library_version()`
+(0.11.0) and `uc_webview_global_set_volume()` (0.12.0), which touches no WebKit object and keeps its state under a
+lock.
 
 ### Frame lifecycle
 
@@ -1393,6 +1399,193 @@ Hosts can release that memory or start a visit with a fresh session with `uc_web
 (0.8.0, see "Site settings (0.8.0)"): clearing the memory cache also drops suspended pages and cached processes. An
 ephemeral session for the whole process is a host without a data directory (`create_session()`).
 
+### Page sound (0.12.0)
+
+Two settings of the process for what web pages play. Both are functions of 0.12.0 that a host resolves with `dlsym()`;
+both may come before `uc_webview_global_init()`.
+
+#### Page volume
+
+`uc_webview_global_set_volume(volume)` sets one level for the sound of all pages of all views: a linear factor, 0.0
+silent to 1.0 unchanged. It covers everything a page plays (media elements, Media Source Extensions, the Web Audio
+API, frames), leaves the host application's own sound alone, and the page can neither see nor change it: its
+`volume` and `muted` properties and its `volumechange` events stay as they are.
+
+WebKit cannot do this. Its only public audio control for a web view is mute (`webkit_web_view_set_is_muted()`); the
+page volume it has inside (`Page::setMediaVolume()`, `Page.cpp:1658-1672`, 2.54.3) has no WPE API, does not reach the
+Web Audio API (`AudioContext.cpp:671-675`), and no environment variable picks WebKit's audio sink or its volume. So
+the level lives in the sound system, as a volume control in front of the system's playback chain that only the web
+processes play through. The library needs the system to provide that; without it nothing changes and the function
+returns -1.
+
+**What the system provides.** An ALSA configuration with a PCM for the pages and a volume control, and three
+environment variables for the host process that name them. An example (the names are free; `playback` stands for the
+system's playback chain as it is, for example a dmix on the sound card):
+
+```
+pcm.!default {
+    type asym
+    playback.pcm {
+        @func getenv
+        vars [ UC_WEBVIEW_PAGE_PCM ]    # set in the web processes only, by the library's extension
+        default "playback"              # every other process: as before
+    }
+    capture.pcm "capture"
+}
+
+pcm.pages {                             # what the pages play to
+    type softvol
+    slave.pcm "playback"
+    control {
+        name "Page Playback Volume"
+        card 0
+    }
+}
+
+pcm.pages_control {                     # the same control on a slave that needs no sound card
+    type softvol
+    slave.pcm "null"
+    control {
+        name "Page Playback Volume"
+        card 0
+    }
+}
+```
+
+```
+UC_WEBVIEW_AUDIO_PCM=pages
+UC_WEBVIEW_AUDIO_CONTROL_PCM=pages_control
+UC_WEBVIEW_AUDIO_VOLUME_CONTROL=Page Playback Volume
+```
+
+| Variable | Meaning |
+|----------|---------|
+| `UC_WEBVIEW_AUDIO_PCM` | the PCM the pages play to. The library never opens it |
+| `UC_WEBVIEW_AUDIO_CONTROL_PCM` | a PCM with the same volume control whose slave needs no sound card. The library opens and closes it to have the control created |
+| `UC_WEBVIEW_AUDIO_VOLUME_CONTROL` | the name of the control, a mixer element of a sound card |
+| `UC_WEBVIEW_PAGE_PCM` | not for the host: what the ALSA configuration reads. The library's web process extension sets it in each web process to the value of `UC_WEBVIEW_AUDIO_PCM` |
+
+Only all three host variables together mean "this system has a page volume". With none of them the library does
+nothing; with one or two it logs a warning once and does nothing either, and the web processes do not get
+`UC_WEBVIEW_PAGE_PCM`: a half-configured system plays pages through the default PCM as before.
+
+Rules for the configuration, from alsa-lib 1.2.11:
+
+- The two softvol definitions need the same `control` block and the same `min_dB`, `max_dB` and `resolution` (best
+  none: the plugin's default range is -51 dB to 0 dB in 256 steps of 0.2 dB, `pcm_softvol.c:60-62`). A PCM that
+  finds the control with other parameters removes it and creates it again at 0 dB (`pcm_softvol.c:814-834`).
+- The control block needs its sound card (`card`): a softvol control is a user control of a card's control device,
+  and without `card` the plugin takes the card of its slave, which `null` does not have (`pcm_softvol.c:769-777`).
+  The library looks for the control by name on every card, as a mixer element (the plugin's default interface), and
+  takes the first card that has it, so the name must be the system's own.
+- The control PCM's slave must not be the sound hardware: `null` opens nothing, so creating the control at the start
+  neither plays anything nor switches an amplifier on.
+- `UC_WEBVIEW_AUDIO_PCM` must name a PCM of the configuration. alsa-lib has no fallback for an unknown name: the
+  page's sound device then fails to open and the page is silent. The variable and the configuration belong in the
+  same change of the system.
+- A name that already means something else on the card (a control of the hardware) makes the plugin use that
+  control and scale nothing itself (`pcm_softvol.c:810-812`).
+
+**The level.** The factor is written as the gain `20 * log10(volume)` dB, rounded to the control's nearest step, with
+the range the control reports (its integer range and its dB range):
+
+| `volume` | Gain | Control value with softvol's default range (0..255) |
+|----------|------|------|
+| 1.0 | 0 dB, the samples pass unchanged | 255 |
+| 0.5 | -6.0 dB | 225 |
+| 0.25 | -12.0 dB | 195 |
+| 0.1 | -20 dB | 155 |
+| 0.01 | -40 dB | 55 |
+| above 0, below the range | the lowest step that still sounds | 1 |
+| 0 | silence (`pcm_softvol.c:328-331`) | 0 |
+
+Values outside 0..1 are clamped; a volume that is not a number is refused. A control without a dB range gets the
+factor in its integer range, a switch (a softvol with `resolution 2`) is on above 0. The plugin reads the control
+before every period it writes (`pcm_softvol.c:433-445`), so a change applies to sound that is playing after the
+buffers behind the plugin have played out, as one step: the library does not ramp. One level serves all views, since
+all of them play through the one control.
+
+**When the library writes.** At every `uc_webview_global_set_volume()`, at once, also before
+`uc_webview_global_init()`: a missing control is created first. And at every `uc_webview_global_init()`: it opens
+the control PCM, so that the plugin creates the control or checks the one that is there, and writes the level, the
+host's or 0.5 when the host has set none. The library owns the level because nothing else gives a sane start: a new
+control starts at the plugin's 0 dB, the full level (`pcm_softvol.c:745-748`), and a system that saves and restores
+mixer state brings back whatever was written last, by any host. So a host that knows nothing of the function (one
+built before 0.12.0) plays pages at half level on such a system, and never at a level another host left behind. A
+level the library could not write at the start is tried again before each view is created.
+
+`uc_webview_global_set_volume()` returns 0 when the control has the level, and -1 when the system has no page volume
+(one of the variables is missing, or the library was built with `WITH_ALSA=0`), when the control could not be created
+or written (a warning has the control, the PCM and the error), or for a volume that is not a number. The value is
+kept in every case. No failure of the sound side stops the web view: `uc_webview_global_init()` only logs it.
+
+**The variable in the web process.** The ALSA configuration must tell the web processes from the host, whose own
+sound keeps the system's PCM, and alsa-lib's configuration can only do that by the environment (`@func getenv`, the
+function `alsa.conf` uses for `ALSA_CARD`). WebKit starts a web process with the host's environment and has no API
+to add to it (`ProcessLauncherGLib.cpp:234-268`), so the library's web process extension sets `UC_WEBVIEW_PAGE_PCM`
+in the web process itself, as the first thing it does when WebKit initializes it: before the first page exists and
+long before alsa-lib resolves the default PCM for the first sound. Setting a variable in a process that already has
+threads is the one part that is not plain configuration: a `getenv()` in another thread at that very moment can read
+the array `setenv()` replaces. The window is that one call, once per web process. A host that plays nothing itself
+can skip it by having `UC_WEBVIEW_PAGE_PCM` in its own environment: the extension sets nothing when the variable has
+the right value already (the library's start then logs that the host's own sound follows the page volume).
+
+**Build.** `WITH_ALSA=1` builds the page volume in and fails without alsa-lib's development files; a firmware build
+passes it. `WITH_ALSA=0` builds a library without it, for systems without ALSA: both functions are still exported,
+the volume returns -1. The default `auto` takes what pkg-config finds; the start line of such a library says `no page
+volume (built without ALSA)`.
+
+#### Sound of hidden pages
+
+`uc_webview_global_set_background_playback(allowed)`, default 0: audio and video with sound pause while their page
+is hidden and go on when it is shown. A page is hidden while its view is unmapped (`uc_webview_set_mapped(0)`),
+which hosts do when the display goes off and when another screen covers the view. Up to 0.11.x such media kept
+playing, with the display off and the device's CPU at work.
+
+| | `allowed = 0` (default) | `allowed = 1` |
+|---|---|---|
+| media element with sound, page hidden | pauses: the page gets `visibilitychange`, then `pause`; `paused` is true | keeps playing |
+| page shown again | plays on by itself: `play`, `playing` | keeps playing |
+| `play()` while the page is hidden | rejected with `NotAllowedError` | plays |
+| muted or silent media element, page hidden | pauses (WebKit's own rule, `MediaElementSession.cpp:316-326`) | pauses, the same |
+| sound of the Web Audio API alone | keeps playing | keeps playing |
+| an element that was never played | stays as it is | stays as it is |
+
+- It is WebKit's setting `RequiresPageVisibilityToPlayAudio` (`UnifiedWebPreferences.yaml`, off by default on every
+  port), switched on through the same feature API as the hidden page throttling. WebKit then interrupts the
+  element's session when the page is hidden and ends the interruption when it is shown
+  (`MediaElementSession.cpp:329-337`), and refuses `play()` of a hidden page (`MediaElementSession.cpp:533`); a user
+  gesture does not lift that.
+- WebKit asks "does it play sound", for audio and video alike, so a page that only plays music pauses too. Hosts
+  that want music to go on behind a dark display let the user choose and pass `allowed = 1`.
+- A media element reads the setting when it is created (`HTMLMediaElement.cpp:724-725`). A change therefore reaches
+  the elements created after it, in practice the pages loaded afterwards; the elements of an open page keep the rule
+  they were created with, in both directions. Set it before the first page, and reload the pages that should follow
+  a change.
+- The playback goes on whenever the page is shown again, also hours later. A host that does not want that closes
+  the view or loads another page while it is hidden.
+- Not covered: sound a page makes with the Web Audio API alone (an `AudioContext` has no visibility handling in
+  WebKit; its only page-wide control is mute), and a video that a page draws into a canvas while it plays, which
+  WebKit counts as visible (`HTMLMediaElement.cpp:7129`).
+- A paused media element keeps its sound device open: GStreamer's audio sink opens the device when its pipeline
+  leaves the NULL state and closes it only when it returns there, and WebKit pauses without tearing the pipeline
+  down. The pause ends the decoding and the page's sound, not necessarily the power of an amplifier that is on while
+  a device is open; closing the view or loading another page ends that.
+- The function returns 0, or -1 for a call from another thread, or after `uc_webview_global_init()` when this WebKit
+  lacks the setting (a warning; pages then keep playing while hidden).
+
+**Fullscreen.** WebKit never treats a video as hidden while its document has a fullscreen element
+(`HTMLMediaElement.cpp:7118-7130`), so a video in the page's fullscreen mode would play on while the view is
+unmapped, with sound or muted. Since 0.12.0 `uc_webview_set_mapped(0)` therefore ends the page's fullscreen mode
+first: it drops the fullscreen state of the view's toplevel, WebKit leaves fullscreen
+(`WPEWebViewPlatform.cpp:316-318`), and the video pauses with the rest of the page. When the view is mapped again
+the video plays on in the page, not in fullscreen; the page gets `fullscreenchange`. This does not depend on the
+setting above.
+
+`ucwebview-test --sound-test` checks all of it in WebKit with a page that plays silence, see "ucwebview-test";
+`tests/test-sound.c` has the rules of the volume against a fake of the ALSA side, and `tests/test-sound-alsa.c` runs
+the ALSA side against the build host's alsa-lib without a sound card.
+
 ## What the logs carry
 
 The library logs through GLib into the journal of its host process (`g_message`/`g_warning`; `g_debug` only with
@@ -1494,6 +1687,18 @@ while the API is on), refused input and ignored members (`set_device_state() ref
 change (`ucwebview: device state screen off, battery, power-saver, 42 %`). The start line names the hidden page
 throttling (`hidden pages throttled`).
 
+Page sound (0.12.0) logs the level and the names the system gave, which are configuration, not user data:
+`ucwebview: page volume 50 % (default until the host sets one): control "Page Playback Volume" set to 225 of 255`
+at the start and `page volume 30 % (host): ...` for every call of the host; a failure as a warning,
+`cannot set the page volume to 50 %: control "..." of the PCM "...": No such file or directory. Pages play at the
+level the control has`; `the page volume needs UC_WEBVIEW_AUDIO_PCM, UC_WEBVIEW_AUDIO_CONTROL_PCM and
+UC_WEBVIEW_AUDIO_VOLUME_CONTROL: only 2 of them set, ignored`; and the start line `ucwebview: page sound: page volume
+set, audio and video with sound pause while their page is hidden` (or `no page volume on this system`, `no page
+volume (built without ALSA)`, `page volume not set (see the warning)`; `hidden pages keep playing sound (the host
+allows it)`). A change of the background playback after the start logs the new rule `for pages loaded from now on`.
+alsa-lib prints its own line to stderr when a PCM of the variables is not in its configuration (`ALSA lib ...
+Unknown PCM ...`). The web process extension logs nothing about the variable it sets.
+
 Outside these rules: `UC_WEBVIEW_CONSOLE_LOG=1` writes the page's own `console.*` output to stdout, which the journal
 keeps, and a page can print anything there, form data included; the switch is for test pages. The Web Inspector
 (`UC_WEBVIEW_DEVELOPER_EXTRAS=1`) shows the page live. The library does not log page titles.
@@ -1529,6 +1734,8 @@ ucwebview-test --site-test [--site-tls-cert FILE] [--data-dir DIR [--site-expect
 ucwebview-test --device-test [--timeout S]
 ucwebview-test --load-fail-test [--load-fail-tls-cert FILE] [--load-fail-steps dns,refused,...] [--load-fail-tls-hosts N]
 ucwebview-test --process-test [--process-wait S]
+ucwebview-test --sound-test [--sound-no-fullscreen] [--timeout S]
+ucwebview-test [URL | --html FILE] --volume F [--background-playback 0|1] [...]
 ```
 
 - Creates an EGLDisplay on an EGL device (`EGL_EXT_platform_device`; prefers the device with a real render node, so
@@ -1827,9 +2034,34 @@ ucwebview-test --process-test [--process-wait S]
   `process-test: INFO back-forward: 3 web process(es) with page b (b, a spare, and a's suspended page unless viewer)`,
   `process-test: INFO swap-close: 1 web process(es) 522 ms after uc_webview_free(), pids 6938`, at the end
   `process-test: 7 passed, 0 failed: ok` (exit 0), else `FAILED` (1) or `TIMEOUT` (2, default 80 s).
+- `--sound-test` (0.12.0, `ucwebview-test-sound.c`): the sound of hidden pages and the fullscreen rule of
+  `uc_webview_set_mapped(0)`, in a view of its own, with a page from `uc_webview_load_html()` (base
+  `http://sound-test.invalid/`, no network). The page has a `<video>` and an `<audio>` element that play a sound file
+  it builds itself, two minutes of silence: nothing is audible on any system, and WebKit still treats it as playback
+  with sound, because it looks at the element's tracks and volume, not at the samples. The page reports in its title
+  whether each element is paused and whether its time moves, and its events; the tool starts playback and fullscreen
+  with `uc_webview_run_javascript()`, which counts as the user gesture WebKit wants for both. 18 steps: `load`,
+  `play`, `hide` (unmapped: both pause), `play-hidden` (`play()` rejected with `NotAllowedError`), `show` (both go on
+  by themselves), `fullscreen`, `hide-fullscreen` (the fullscreen mode ends, the video pauses too), `show-again`,
+  `allow-open-page` (`uc_webview_global_set_background_playback(1)` while the page is open: its elements still
+  pause), `show-open-page`, then a page loaded after the change (`load-allowed`, `play-allowed`, `hide-allowed`: both
+  keep playing, `show-allowed`) and one loaded after switching back (`load-refused`, `play-refused`, `hide-refused`:
+  both pause, `show-refused`). A step is judged 2.8 s after its action at the earliest, since a hidden page reports
+  once a second. Output `sound-test: PASS <step> (<ms>): <video> <audio> hidden:<0|1> fs:<0|1>, events: ...` or `FAIL
+  <step>` with what was expected, at the end `sound-test: 18 passed, 0 failed, 0 left out: ok` (exit 0), else
+  `FAILED` (1) or a timeout (2, default 120 s). `--sound-no-fullscreen` leaves the three fullscreen steps out, for the
+  WebKitGTK harness. The system needs GStreamer's base and good plugins and no sound device where GStreamer has no
+  sink plugin for one (a container: its automatic sink then discards the samples); the test does not need the page
+  volume.
+- `--volume F` (0.12.0), for every mode: calls `uc_webview_global_set_volume(F)` before `uc_webview_global_init()`,
+  like a host that sends its settings first, and prints `page volume 0.30: uc_webview_global_set_volume() returned 0`
+  (-1 on a system without the three variables of "Page sound (0.12.0)"). `--background-playback 0|1` does the same
+  with `uc_webview_global_set_background_playback()`. `--selftest` checks that the volume returns -1 without the
+  variables and that the background playback setting is taken before the start; it does not call the volume
+  function when the variables are set, so it never changes a system's level.
 - Exit codes: 0 ok, 1 load failure / a refused URL / web process termination / IME mismatch / a zoom step that did not
-  render / a failed magnify, pinch, request, link, site, load failure or process check, 2 EGL failure or timeout, 3
-  usage.
+  render / a failed magnify, pinch, request, link, site, load failure, process or sound check, 2 EGL failure or
+  timeout, 3 usage.
 
 The PNG checksum comparison between the host and the device is a visual/perceptual one: the host renders with Skia
 on llvmpipe or in shared memory, the device with Skia on Panfrost, so the raw `sha256` values differ; the printed
@@ -1952,6 +2184,16 @@ GDK_BACKEND=broadway BROADWAY_DISPLAY=:58 ./tests/ucwebview-test-gtk --egl none 
 UC_HARNESS_NO_THROTTLE=1 GDK_BACKEND=broadway BROADWAY_DISPLAY=:58 ./tests/ucwebview-test-gtk --egl none --device-test   # "FAIL throttle", 1
 ```
 
+Since 0.12.0 the harness runs `--sound-test`: `uc_webview_global_set_background_playback()` switches the same WebKit
+setting as the library, and hiding the GTK window hides the page. The page's fullscreen mode is the GTK window's
+there, which the harness does not end, so the three fullscreen steps are left out; they run against the library, in
+a container or on a device. The build host has no page volume (`uc_webview_global_set_volume()` returns -1).
+
+```shell
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:58 ./tests/ucwebview-test-gtk --egl none --sound-test --sound-no-fullscreen; echo $?
+                                                           # "sound-test: 15 passed, 0 failed, 3 left out: ok", 0
+```
+
 The harness also builds with AddressSanitizer and UBSan. That covers the UI process side (`uc_site_wk.c`, `uc_site.c`,
 `uc_headers.c`, `uc_requests_wk.c` and the tool); the extension runs in WebKitGTK's uninstrumented web process and is
 built without, its logic (`uc_headers.c`) runs under ASan in `make check-asan`:
@@ -2040,7 +2282,7 @@ ucwebview-test --data-dir /tmp/site-data --frames 2 http://localhost/ 2>&1 | gre
 nm -D /usr/lib/ucwebview/web-process-extensions/libucwebview-extension.so | grep ' T '   # webkit_web_process_extension_initialize_with_user_data only
 journalctl -u <host unit> -b | grep -c -e 'Bearer' -e '<a configured cookie value>'   # 0: the library logs header names and cookie names, never values
 nm -D /usr/lib/libucwebview.so.1 | grep ' T ' | grep -v ' uc_webview_'  # empty
-nm -D /usr/lib/libucwebview.so.1 | grep -c ' T uc_webview_'               # 52 (0.11.0; 51 in 0.9.0 to 0.10.x, 48 in 0.8.x)
+nm -D /usr/lib/libucwebview.so.1 | grep -c ' T uc_webview_'               # 54 (0.12.0; 52 in 0.11.0, 51 in 0.9.0 to 0.10.x, 48 in 0.8.x)
 # device state for web pages (0.9.0)
 ucwebview-test --device-test; echo $?                                  # one PASS line per step, "throttle: N ticks ... while hidden" with N <= 6 (about 30 without the throttling), "device-test: 21 passed, 0 failed: ok", 0
 # load failure reasons (0.10.0); site-test.pem as for --site-test
@@ -2052,7 +2294,12 @@ UC_WEBVIEW_CACHE_MODEL=web-browser ucwebview-test --process-test; echo $?   # wi
 ucwebview-test http://www.example.invalid/ --frames 1; echo $?          # "load failed: http://www.example.invalid: HOST_NOT_FOUND (g-resolver-error-quark 0, tls 0x0): Error resolving ...", "load FAILED: ...", 1
 journalctl -u <host unit> -b | grep 'load failed'                   # "ucwebview: load failed: <uri>: <message> (<domain> <code>)"
 journalctl -u <host unit> -b | grep -E 'hidden pages throttled|device API'   # the start line ends "hidden pages throttled"; "device API on (...)" for a web view with device_api
-readelf -d /usr/lib/libucwebview.so.1 | grep NEEDED  # WPEWebKit-2.0, gio, gobject, glib, gmodule, soup-3.0, EGL, libc
+# page sound (0.12.0)
+ucwebview-test --sound-test; echo $?                                   # one PASS line per step, "sound-test: 18 passed, 0 failed, 0 left out: ok", 0; the test plays silence
+journalctl -u <host unit> -b | grep -E 'page sound|page volume'     # "page volume 50 % (...): control <name> set to 225 of 255" (the host's level, or the default), "page sound: page volume set, audio and video with sound pause while their page is hidden"
+amixer -c <card> cget name='<the control of UC_WEBVIEW_AUDIO_VOLUME_CONTROL>'   # the value of the log line, "values=225,225" for 50 %; it follows the host's setting while a page plays
+ucwebview-test --volume 0.1 <a page that plays sound> --loop 20       # with the three variables in the environment: "page volume 0.10: uc_webview_global_set_volume() returned 0", the page is quiet (-20 dB); /proc/<pid>/environ of the web process does not show the variable the extension sets
+readelf -d /usr/lib/libucwebview.so.1 | grep NEEDED  # WPEWebKit-2.0, gio, gobject, glib, gmodule, soup-3.0, EGL, libc; since 0.12.0 also asound and m
 ```
 
 `ucwebview-test` runs as any user that may open the render node (`/dev/dri/renderD128`; no DRM master), so next to a

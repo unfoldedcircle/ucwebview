@@ -4,7 +4,7 @@
  *
  * libucwebview-extension.so: the web process extension of libucwebview (library 0.8.0). Every WPEWebProcess loads
  * it from the directory the library sets on the default WebKitWebContext (uc_webview.c setup_extension(),
- * WebProcessExtensionManager.cpp:38-49, 101-123). It does two things:
+ * WebProcessExtensionManager.cpp:38-49, 101-123). It does three things:
  *  - the origin headers of uc_webview_set_origin_headers() (0.8.0, uc_headers.h has the rules). The table comes as
  *    the initialization data of the process and, after every change, as a message to all web processes;
  *    WebKitWebPage::send-request applies it to every request of every page of the process (WebKitWebPage.cpp:313-325).
@@ -13,6 +13,8 @@
  *    library's scripts there and in the page's world with JavaScriptCore, which knows no user gesture: the device
  *    state for web pages (uc_ext_device.c), uc_webview_when_rendered()'s probe and the magnification scripts
  *    (UC_EXT_SCRIPT_MESSAGE, below). The view's messages to its page come as WebKitWebPage::user-message-received.
+ *  - the PCM of the page volume (0.12.0, uc_sound.h): it names the PCM the pages play to in the environment of this
+ *    web process, where the system's ALSA configuration reads it (page_sound_pcm(), below).
  *
  * It runs inside the page's process for every site the view shows, so it stays small: no logging of values, no
  * allocation per request beyond the origin strings, nothing but the headers and scripts it was told about.
@@ -25,6 +27,7 @@
 #include "uc_ext_device.h"
 #include "uc_ext_protocol.h"
 #include "uc_headers.h"
+#include "uc_sound.h"
 
 #include <gmodule.h>
 #include <math.h>
@@ -141,9 +144,35 @@ on_user_message (GObject *extension, WebKitUserMessage *message, gpointer user_d
     return TRUE;
 }
 
+/*
+ * The page volume (library 0.12.0, uc_sound.h): on a system that has one, the web processes play to a PCM of their own,
+ * which the system's ALSA configuration picks for its default playback PCM when UC_WEBVIEW_PAGE_PCM names it. The
+ * variable must exist in the web processes only (the host application's own sound keeps the system's PCM), and WebKit
+ * starts a web process with the host's environment without an API to add to it (ProcessLauncherGLib.cpp:234-268), so
+ * this process sets it for itself, from the three variables the system gave the host.
+ *
+ * Changing the environment of a process that has threads is not safe in general: a getenv() that runs in another
+ * thread at the same moment can read the array setenv() is replacing. So it happens once per web process and as the
+ * first thing the extension does when WebKit initializes it (WebProcess.cpp:605,
+ * WebProcessExtensionManager.cpp:99-122): before the first page exists and long before alsa-lib resolves the default
+ * PCM for a page's first sound. When the variable has the right value already (a host that plays nothing itself may
+ * have it in its own environment), nothing is set. An incomplete configuration sets nothing either: the pages then
+ * play to the system's default PCM as the library tells its host (uc_sound_page_pcm()).
+ */
+static void
+page_sound_pcm (void)
+{
+    const char *pcm = uc_sound_page_pcm (g_getenv (UC_SOUND_ENV_PCM), g_getenv (UC_SOUND_ENV_CONTROL_PCM),
+                                         g_getenv (UC_SOUND_ENV_CONTROL));
+
+    if (pcm != NULL && g_strcmp0 (g_getenv (UC_SOUND_ENV_PAGE_PCM), pcm) != 0)
+        g_setenv (UC_SOUND_ENV_PAGE_PCM, pcm, TRUE);
+}
+
 static void
 initialize (GObject *extension, GVariant *user_data)
 {
+    page_sound_pcm ();
     table = uc_headers_table_new ();
     uc_headers_table_load (table, user_data, &generation);
     /* before the first page: the web process maps the library's user content world of this name to this one

@@ -26,10 +26,10 @@ page authors try it on a desktop.
 | Component | Needs |
 |-----------|-------|
 | both | a C11 compiler (GCC or Clang), GNU make, pkg-config, GLib/GIO 2.76 or newer |
-| `lib/` library | WPE WebKit 2.54.x built with the WPEPlatform API: pkg-config modules `wpe-webkit-2.0`, `wpe-platform-2.0`, `wpe-web-process-extension-2.0`; `egl`; `libsoup-3.0` (a WebKit dependency anyway) |
+| `lib/` library | WPE WebKit 2.54.x built with the WPEPlatform API: pkg-config modules `wpe-webkit-2.0`, `wpe-platform-2.0`, `wpe-web-process-extension-2.0`; `egl`; `libsoup-3.0` (a WebKit dependency anyway); `alsa` (alsa-lib) for the page volume, optional: `WITH_ALSA` |
 | `lib/` ucwebview-test | the library, `glesv2`, `libpng`, `libsoup-3.0` |
 | `launcher/` | `wpe-webkit-2.0`, `wpe-platform-2.0` with the DRM platform (and the headless platform for `--headless`), `gio-unix-2.0`; at run time the XKB data (xkeyboard-config) and optionally a D-Bus system bus |
-| host checks | GLib development files only; `dbus-daemon` for the launcher's D-Bus test; Node.js 19 or newer (optional) for the page script test; Python 3, `glib-mkenums` and the libxkbcommon development files (a WPEPlatform header includes `xkbcommon.h`) for the syntax check; `curl`, `xz` and `sha256sum` to fetch the WPE release tarball; `shellcheck` for `make lint` |
+| host checks | GLib development files only (with alsa-lib's also the test of the page volume's ALSA side); `dbus-daemon` for the launcher's D-Bus test; Node.js 19 or newer (optional) for the page script test; Python 3, `glib-mkenums` and the libxkbcommon development files (a WPEPlatform header includes `xkbcommon.h`) for the syntax check; `curl`, `xz` and `sha256sum` to fetch the WPE release tarball; `shellcheck` for `make lint` |
 
 Tested with WPE WebKit 2.54.1 and 2.54.2 (the remotes' firmware, aarch64, GLib 2.76) and 2.54.3 (Debian testing/sid
 and Arch Linux packages, x86_64, GLib 2.90). The packages of distributions that ship WPE WebKit 2.54 with WPEPlatform
@@ -64,6 +64,7 @@ Variables (command line or environment; the header of each Makefile repeats them
 | `libdir`, `includedir`, `bindir` | `$(PREFIX)/lib`, `$(PREFIX)/include`, `$(PREFIX)/bin` | lib (launcher: `bindir`) | installation directories |
 | `DESTDIR` | empty | both | staging root of `make install` |
 | `WITH_TEST` | `1` | lib | `1`: `all` and `install` include `ucwebview-test`; `0`: the library only |
+| `WITH_ALSA` | `auto` | lib | the page volume (library 0.12.0), which needs alsa-lib: `1` builds it in and fails without alsa-lib's development files (what a firmware build passes), `0` builds a library without it, `auto` takes what `PKG_CONFIG` finds |
 | `EXT_DIR` | `$(libdir)/ucwebview/web-process-extensions` | lib | directory of the web process extension, compiled into the library |
 | `SOUP_CFLAGS`, `SOUP_LIBS` | from `PKG_CONFIG` | lib | libsoup-3.0 flags of `ucwebview-test`; without its development files on the build host pass `SOUP_CFLAGS=-I<sysroot>/usr/include/libsoup-3.0` |
 | `WPE_HOST_INCLUDE` | `/nonexistent` (top level: `.cache/wpe-host-include-$(WPE_VERSION)`) | both | output of `lib/tests/mk-host-headers.py`, for the syntax checks |
@@ -94,10 +95,10 @@ docker run --rm -v "$PWD":/src:ro debian:testing sh -c 'cp -a /src /build && /bu
 ```
 
 `scripts/ci-distro.sh` builds both components against the distribution's WPE WebKit, installs them and runs
-`ucwebview-test`'s self-checking modes (rendering, IME, dialogs, logins, new windows, downloads, device state, links,
-site settings with TLS exceptions and persistent cookies, load failures, magnification, pinch, zoom) and the
-launcher on WPE's headless platform. On a device, [lib/README.md](lib/README.md#checks-on-a-device) lists the checks
-with their expected output.
+`ucwebview-test`'s self-checking modes (rendering, IME, dialogs, logins, new windows, downloads, device state, the
+sound of hidden pages, links, site settings with TLS exceptions and persistent cookies, load failures, magnification,
+pinch, zoom) and the launcher on WPE's headless platform. On a device,
+[lib/README.md](lib/README.md#checks-on-a-device) lists the checks with their expected output.
 
 ## How hosts load the library
 

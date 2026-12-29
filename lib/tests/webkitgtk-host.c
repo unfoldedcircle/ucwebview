@@ -46,6 +46,11 @@
  * process-swap-on-cross-site-navigation-enabled, FALSE by default. The harness sets it, so that redirects behave as on
  * the remote (the 0.8.0 header leak at a cross-site redirect showed on the device only). UC_HARNESS_PSON=0 runs
  * without it.
+ *
+ * Page sound (library 0.12.0): uc_webview_global_set_background_playback() switches the same WebKit setting as the
+ * library; hiding the window hides the page, so --sound-test runs here with --sound-no-fullscreen (the page's
+ * fullscreen mode is the GTK window's, which the harness does not end when it hides the window). The build host has
+ * no page volume: uc_webview_global_set_volume() returns -1.
  */
 #include "uc_abi.h"
 #include "uc_device_wk.h"
@@ -56,6 +61,7 @@
 #include "uc_rendered.h"
 #include "uc_requests_wk.h"
 #include "uc_site_wk.h"
+#include "uc_sound.h"
 #include "uc_trace.h"
 #include "uc_uri_policy.h"
 #include "uc_webview.h"
@@ -138,6 +144,7 @@ static struct {
     UcSiteWkHeaders *headers;
     GPtrArray *views;
     char *default_ua;   /* as in uc_webview.c (library 0.8.2) */
+    gboolean background_playback;   /* as in uc_webview.c (library 0.12.0) */
 } global = { .refresh_rate = 60.0 };
 
 static int callback_depth;
@@ -364,10 +371,50 @@ settings_new (void)
                 webkit_settings_set_feature_enabled (settings, throttle, FALSE);
         }
     }
+    /* sound of hidden pages as in uc_webview.c (library 0.12.0, uc_sound.h) */
+    {
+        WebKitFeature *visibility = webkit_feature_list_find (features, UC_SOUND_FEATURE_VISIBILITY);
+        if (visibility != NULL)
+            webkit_settings_set_feature_enabled (settings, visibility, !global.background_playback);
+    }
     webkit_feature_list_unref (features);
     if (global.default_ua != NULL)
         webkit_settings_set_user_agent (settings, global.default_ua);
     return settings;
+}
+
+/* ---- page sound (library 0.12.0), as in uc_webview.c ----------------------------------------------------------- */
+
+/* the build host has no page volume: what the library returns on such a system */
+int
+uc_webview_global_set_volume (double volume)
+{
+    (void) volume;
+    return -1;
+}
+
+int
+uc_webview_global_set_background_playback (int allowed)
+{
+    WebKitFeatureList *features;
+    WebKitFeature *feature;
+
+    global.background_playback = allowed != 0;
+    if (!global.initialised)
+        return 0;
+    features = webkit_settings_get_all_features ();
+    feature = webkit_feature_list_find (features, UC_SOUND_FEATURE_VISIBILITY);
+    if (feature != NULL) {
+        webkit_settings_set_feature_enabled (global.settings, feature, !global.background_playback);
+        for (guint i = 0; global.views != NULL && i < global.views->len; i++) {
+            uc_webview *wv = g_ptr_array_index (global.views, i);
+
+            if (wv->own_settings != NULL)
+                webkit_settings_set_feature_enabled (wv->own_settings, feature, !global.background_playback);
+        }
+    }
+    webkit_feature_list_unref (features);
+    return feature != NULL ? 0 : -1;
 }
 
 static WebKitWebsiteDataManager *

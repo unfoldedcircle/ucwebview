@@ -4,7 +4,8 @@
 #
 # Builds lib/ and launcher/ against the WPE WebKit of a Linux distribution, installs them under /usr and runs the
 # smoke tests: ucwebview-test renders a page in software (shared memory frames) and runs its self-checking modes,
-# wpe-launcher loads a page on WPE's headless platform. Meant for a disposable container running as root (CI level 2,
+# wpe-launcher loads a page on WPE's headless platform. --sound-test plays silence through GStreamer, whose base and
+# good plugins --deps installs; a container has no sound device and needs none. Meant for a disposable container running as root (CI level 2,
 # docs/ci-level-2.md); it installs into the container's /usr.
 #
 # usage: scripts/ci-distro.sh [--deps]
@@ -23,10 +24,11 @@ if [ "${1:-}" = "--deps" ]; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends build-essential pkgconf libglib2.0-dev libegl-dev libgles-dev \
-            libpng-dev libsoup-3.0-dev libwpewebkit-2.0-dev nodejs dbus fonts-dejavu-core ca-certificates openssl
+            libpng-dev libsoup-3.0-dev libwpewebkit-2.0-dev libasound2-dev gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good nodejs dbus fonts-dejavu-core ca-certificates openssl
     elif command -v pacman >/dev/null 2>&1; then
-        pacman -Syu --noconfirm --needed base-devel pkgconf glib2 libglvnd mesa libpng libsoup3 wpewebkit nodejs dbus \
-            ttf-dejavu openssl
+        pacman -Syu --noconfirm --needed base-devel pkgconf glib2 libglvnd mesa libpng libsoup3 wpewebkit alsa-lib \
+            gst-plugins-base gst-plugins-good nodejs dbus ttf-dejavu openssl
     else
         echo "ci-distro: no apt-get or pacman, install the dependencies yourself" >&2
         exit 1
@@ -39,7 +41,8 @@ echo "== WPE WebKit $(pkg-config --modversion wpe-webkit-2.0), WPEPlatform $(pkg
 
 make -C lib clean >/dev/null
 make -C launcher clean >/dev/null
-make -C lib VERSION="$version" all ucwebview.pc 2>&1 | tee /tmp/ci-distro-build.log
+# WITH_ALSA=1: the page volume (library 0.12.0) is built in, and the build fails without alsa-lib's development files
+make -C lib VERSION="$version" WITH_ALSA=1 all ucwebview.pc 2>&1 | tee /tmp/ci-distro-build.log
 make -C launcher VERSION="$version" wpe-launcher 2>&1 | tee -a /tmp/ci-distro-build.log
 echo "== compiler warnings: $(grep -c 'warning:' /tmp/ci-distro-build.log || true)"
 
@@ -103,6 +106,7 @@ modes=${UC_SMOKE_MODES:-'--ime-test
 --window-test
 --download-test
 --device-test
+--sound-test
 --link-test
 --site-test --site-tls-cert $cert --data-dir $data
 --site-test --site-tls-cert $cert --data-dir $data --site-expect-persisted
