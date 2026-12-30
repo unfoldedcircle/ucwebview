@@ -45,7 +45,12 @@
  *   - checks the web processes WebKit keeps after the last view is freed
  *     with the library's cache model, and the back/forward cache of a view
  *     across two sites (--process-test, library 0.10.4,
- *     ucwebview-test-process.c).
+ *     ucwebview-test-process.c);
+ *   - checks the sound of hidden pages: audio and video with sound pause
+ *     while the view is unmapped, also a video in fullscreen, and
+ *     uc_webview_global_set_background_playback() (--sound-test, library
+ *     0.12.0, ucwebview-test-sound.c); --volume passes a page volume to
+ *     uc_webview_global_set_volume() in every mode.
  * Exit codes: 0 ok, 1 load/web process failure (also a URL the library
  * refuses to show: a download, a PDF), IME mismatch, a zoom step that did not
  * render, a failed magnify/pinch check, a failed request, link or IME swap test,
@@ -65,6 +70,7 @@
 #include "ucwebview-test-site.h"
 #include "ucwebview-test-device.h"
 #include "ucwebview-test-loadfail.h"
+#include "ucwebview-test-sound.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -1380,6 +1386,17 @@ selftest (void)
     CHECK (uc_webview_set_device_api (NULL, 1) == -1);
     CHECK (uc_webview_set_device_state (NULL, "{}") == -1);
     CHECK (uc_webview_device_event (NULL, "suspend", 0) == -1);
+    /* page sound (library 0.12.0): the background playback setting is kept before uc_webview_global_init(); the
+     * volume needs the system's three variables, and nothing happens without them */
+    CHECK (uc_webview_global_set_background_playback (1) == 0);
+    CHECK (uc_webview_global_set_background_playback (0) == 0);
+    CHECK (uc_webview_global_set_volume (NAN) == -1);
+    if (g_getenv ("UC_WEBVIEW_AUDIO_PCM") == NULL || g_getenv ("UC_WEBVIEW_AUDIO_CONTROL_PCM") == NULL
+        || g_getenv ("UC_WEBVIEW_AUDIO_VOLUME_CONTROL") == NULL) {
+        CHECK (uc_webview_global_set_volume (0.5) == -1);
+        CHECK (uc_webview_global_set_volume (0.0) == -1);
+        CHECK (uc_webview_global_set_volume (7.0) == -1);
+    }
 #undef CHECK
     g_print ("selftest %s (API version %d, library %s)\n", failures == 0 ? "ok" : "FAILED", uc_webview_api_version (),
              uc_webview_library_version ());
@@ -1447,6 +1464,7 @@ main (int argc, char **argv)
     g_option_context_add_main_entries (context, device_test_entries, NULL);
     g_option_context_add_main_entries (context, load_fail_test_entries, NULL);
     g_option_context_add_main_entries (context, process_test_entries, NULL);
+    g_option_context_add_main_entries (context, sound_test_entries, NULL);
     if (!g_option_context_parse (context, &argc, &argv, &error)) {
         g_printerr ("ucwebview-test: %s\n", error->message);
         return 3;
@@ -1460,7 +1478,7 @@ main (int argc, char **argv)
     if (opt_selftest)
         return selftest ();
     if (!link_test_check_options () || !ime_swap_test_check_options () || !site_test_check_options ()
-        || !load_fail_test_check_options () || !process_test_check_options ())
+        || !load_fail_test_check_options () || !process_test_check_options () || !sound_check_options ())
         return 3;
     if (opt_url == NULL && argc > 1)
         opt_url = g_strdup (argv[1]);
@@ -1469,7 +1487,7 @@ main (int argc, char **argv)
     if (opt_url == NULL && opt_html == NULL && !opt_ime_test && opt_raf_test == 0 && opt_zoom_test == NULL
         && opt_magnify == NULL && opt_pinch == NULL && !request_test_mode () && !link_test_mode ()
         && !ime_swap_test_mode () && !site_test_mode () && !device_test_mode () && !load_fail_test_mode ()
-        && !process_test_mode ()) {
+        && !process_test_mode () && !sound_test_mode ()) {
         g_printerr ("%s", g_option_context_get_help (context, TRUE, NULL));
         return 3;
     }
@@ -1528,6 +1546,8 @@ main (int argc, char **argv)
     if (!setup_egl (&host, opt_egl != NULL ? opt_egl : "device"))
         return 2;
 
+    /* page sound (library 0.12.0): like a host that sends its settings before the library starts */
+    sound_apply_options ();
     if (uc_webview_global_init (host.egl_display != EGL_NO_DISPLAY ? host.egl_display : NULL, opt_data_dir, NULL) != 0) {
         g_printerr ("ucwebview-test: uc_webview_global_init failed\n");
         return 2;
@@ -1576,6 +1596,15 @@ main (int argc, char **argv)
         /* views of its own (ucwebview-test-process.c) */
         int code = process_test_run (width, height, opt_scale,
                                      opt_timeout > 0 ? opt_timeout : process_test_default_timeout ());
+        uc_webview_global_shutdown ();
+        egl_teardown (&host);
+        g_option_context_free (context);
+        return code;
+    }
+    if (sound_test_mode ()) {
+        /* a view of its own (ucwebview-test-sound.c) */
+        int code = sound_test_run (width, height, opt_scale,
+                                   opt_timeout > 0 ? opt_timeout : sound_test_default_timeout ());
         uc_webview_global_shutdown ();
         egl_teardown (&host);
         g_option_context_free (context);

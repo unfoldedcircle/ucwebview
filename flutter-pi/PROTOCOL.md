@@ -83,9 +83,15 @@ ones of remote-ui's `WebViewLibrary`:
 | `colorScheme` | 0.8.0 | `uc_webview_global_set_color_scheme` | `setColorScheme` |
 | `clearData` | 0.8.0 | `uc_webview_global_clear_data` | `clearData` |
 | `deviceApi` | 0.9.0 | `set_device_api`, `set_device_state`, `device_event` | `setDeviceApi`, `setDeviceState`, `deviceEvent` |
+| `volume` | 0.12.0 | `uc_webview_global_set_volume` | `setVolume` |
+| `backgroundPlayback` | 0.12.0 | `uc_webview_global_set_background_playback` | `setBackgroundPlayback` |
 
 The `loadFailed` event (library 0.10.0) has no feature: no function tells 0.10.0 apart. With an older library it
 never comes, and a `loadChanged` `failed` has no reason (show a generic text).
+
+The `volume` feature says that the library has the function, not that the system has a page volume: on a system
+without one `setVolume` replies `refused` (see [Process](#process)). An app shows its volume setting when the
+feature is there and its first `setVolume` succeeded.
 
 **Versioning rules.**
 
@@ -158,6 +164,8 @@ arguments listed and reply `noView` for an unknown one.
 | `allowCertificate` | `host: String`, `sha256: String?` | | `uc_webview_global_allow_certificate()`; `sha256` null: any certificate of `host` |
 | `setCookies` | `url: String`, `cookies: List<Map>` | `bool` when done | `uc_webview_global_set_cookies()`, see below |
 | `clearData` | `scope: "cache" \| "all"` | `bool` when done | `uc_webview_global_clear_data()` |
+| `setVolume` | `volume: double` (0..1) | | `uc_webview_global_set_volume()` (`volume`): the volume of the sound of all pages, see below |
+| `setBackgroundPlayback` | `allowed: bool` | | `uc_webview_global_set_background_playback()` (`backgroundPlayback`): `true` lets audio and video with sound play while their page is hidden, see below |
 | `stats` | — | `Map<String, int>` | counters, see below |
 
 - **Initialisation** happens once per process, at `initialize` or at the first `create`, `setCookies` or
@@ -169,8 +177,23 @@ arguments listed and reply `noView` for an unknown one.
   `View.of(context).display.refreshRate`). Later only `setRefreshRate` passes a rate; it changes the library's tick
   rate at once, not WebKit's nominal rate. `dragThreshold` is the touch distance in view pixels from which WebKit
   scrolls instead of tapping: a host that tells taps from drags itself (the keyboard on a tap into a focused field)
-  uses it. `setRefreshRate`, `setColorScheme`, `setTlsErrorsPolicy` and `allowCertificate` may come before the
-  initialisation; the library keeps the values.
+  uses it. `setRefreshRate`, `setColorScheme`, `setTlsErrorsPolicy`, `allowCertificate`, `setVolume` and
+  `setBackgroundPlayback` may come before the initialisation; the library keeps the values. None of them
+  initialises the library.
+- **setVolume**: one level for the sound of every page of every view, a linear factor: 0 is silent, 1 unchanged,
+  0.5 is -6 dB (an app with a 0..100 setting passes `value / 100`). A value outside 0..1 is `badArguments`. It does
+  not touch the app's own sound, and pages cannot see it. The level applies at once, also to sound that is playing,
+  as a step. The library keeps it and writes it again when it starts; an app that never calls the method gets the
+  library's default, 0.8. The reply is `refused` when the library returned -1: the system has no page volume (the
+  library needs three environment variables and an ALSA configuration from the system, see the package README of
+  the library, "Page sound"), or its control could not be written (the library's log says why). Pages then play as
+  they would without the method.
+- **setBackgroundPlayback**: `false` is the library's default, also for an app that never calls the method: audio
+  and video with sound pause while their page is hidden (`setMapped(false)`: the display is off, another screen
+  covers the view) and go on by themselves when it is shown; `play()` of a hidden page is rejected. `true`: they
+  keep playing. The setting reaches the pages loaded after the call; a page that is open keeps the rule it was loaded
+  with, so send it before the first `create` and reload a page that should follow a change. Sound a page makes with
+  the Web Audio API alone is not paused. `refused` when the library returned -1 (its WebKit lacks the setting).
 - **Cookies**: each map has `name: String`, `value: String`, `domain: String?` (null: host-only), `path: String?`
   (null: `/`), `secure: bool?`, `httpOnly: bool?` (default false), `expires: int?` (seconds since 1970 UTC; null: a
   session cookie). At most 64. The reply comes when WebKit's network process has them (`true`) or failed (`false`);
@@ -190,7 +213,7 @@ arguments listed and reply `noView` for an unknown one.
 | `create` | `width: int`, `height: int` (1..16384), `url: String?`, `pixelRatio: double?` (0..16], `refreshRate: double?`, `pinchZoom: bool?` (true), `requests: bool?` (true) | `{viewId: int, textureId: int}` | `uc_webview_new_sized()` (`uc_webview_new()` before 0.4.0), `_set_scale()`, `_load_uri()` |
 | `dispose` | view | | `uc_webview_free()` |
 | `resize` | view, `width: int`, `height: int` | | `uc_webview_resize()`; the next frame has the new size |
-| `setMapped` | view, `mapped: bool` | | `uc_webview_set_mapped()`: `false` hides the page (no rendering, no frames, throttled timers) |
+| `setMapped` | view, `mapped: bool` | | `uc_webview_set_mapped()`: `false` hides the page (no rendering, no frames, throttled timers; since library 0.12.0 the page's fullscreen mode ends, and audio and video with sound pause unless `setBackgroundPlayback` allows them) |
 | `setFocused` | view, `focused: bool` | | `uc_webview_set_focused()`: keyboard focus; may send `imeFocus` before the reply |
 | `setScale` | view, `scale: double` (0..16] | | `uc_webview_set_scale()` |
 | `setBackgroundColor` | view, `color: int` (0xAARRGGBB, `Color.toARGB32()`) | | `uc_webview_set_background_rgba()`: shown where the page is transparent |
@@ -415,7 +438,7 @@ and WebKit keep, and other strings such as `replyAuth`'s `user`, `replyDialog`'s
 
 ## Golden fixtures
 
-[`tests/fixtures/`](tests/fixtures/) has one file per message (85 files), the bytes as Dart's codec writes them,
+[`tests/fixtures/`](tests/fixtures/) has one file per message (87 files), the bytes as Dart's codec writes them,
 and [`manifest.json`](tests/fixtures/manifest.json), which describes each:
 
 ```json

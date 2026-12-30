@@ -29,7 +29,7 @@ Two plain SDK channels, both with `StandardMethodCodec` (details, arguments and 
 
 - `uc.webview/control` (`MethodChannel`):
   - process: `hello`, `initialize`, `setRefreshRate`, `setColorScheme`, `setTlsErrorsPolicy`, `allowCertificate`,
-    `setCookies`, `clearData`, `stats`;
+    `setCookies`, `clearData`, `setVolume`, `setBackgroundPlayback`, `stats`;
   - views: `create` (→ `viewId`, `textureId`), `dispose`, `resize`, `setMapped`, `setFocused`, `setScale`,
     `setBackgroundColor`, `setFrameHold`;
   - page: `loadUri`, `loadHtml`, `reload`, `stop`, `goBack`, `goForward`, `getState`, `runJavaScript`, `setZoom`,
@@ -46,7 +46,7 @@ Two plain SDK channels, both with `StandardMethodCodec` (details, arguments and 
 `hello` answers `{protocol: 1, available, reason, library, abi, features}`; `features` names the optional parts of
 the loaded library (`refreshRate`, `dragThreshold`, `newSized`, `whenRendered`, `pinchZoom`, `requests`,
 `originHeaders`, `userAgent`, `cookies`, `allowCertificate`, `tlsErrorsPolicy`, `colorScheme`, `clearData`,
-`deviceApi`), and a method whose feature is missing replies `unsupported`.
+`deviceApi`, `volume`, `backgroundPlayback`), and a method whose feature is missing replies `unsupported`.
 
 Frames never cross the channels: a view's frames go into the flutter-pi texture whose id `create` returns, shown
 with `Texture(textureId: id)`.

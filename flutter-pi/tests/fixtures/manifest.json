@@ -43,6 +43,24 @@
   }
  },
  {
+  "file": "call-set-volume.bin",
+  "kind": "call",
+  "channel": "uc.webview/control",
+  "method": "setVolume",
+  "arguments": {
+   "volume": 0.5
+  }
+ },
+ {
+  "file": "call-set-background-playback.bin",
+  "kind": "call",
+  "channel": "uc.webview/control",
+  "method": "setBackgroundPlayback",
+  "arguments": {
+   "allowed": true
+  }
+ },
+ {
   "file": "call-allow-certificate.bin",
   "kind": "call",
   "channel": "uc.webview/control",
@@ -590,7 +608,9 @@
     "tlsErrorsPolicy",
     "colorScheme",
     "clearData",
-    "deviceApi"
+    "deviceApi",
+    "volume",
+    "backgroundPlayback"
    ]
   }
  },

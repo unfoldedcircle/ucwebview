@@ -9,6 +9,7 @@
 #include "ucfl_protocol.h"
 
 #include <errno.h>
+#include <math.h>
 #include <string.h>
 
 #include <glib.h>
@@ -370,6 +371,12 @@ static void test_all_calls(void)
     PARSE("call-set-tls-errors-policy.bin", UCFL_METHOD_SET_TLS_ERRORS_POLICY);
     g_assert_true(call.set_tls_errors_policy.ignore);
     ucfl_call_clear(&call);
+    PARSE("call-set-volume.bin", UCFL_METHOD_SET_VOLUME);
+    g_assert_cmpfloat(call.set_volume.volume, ==, 0.5);
+    ucfl_call_clear(&call);
+    PARSE("call-set-background-playback.bin", UCFL_METHOD_SET_BACKGROUND_PLAYBACK);
+    g_assert_true(call.set_background_playback.allowed);
+    ucfl_call_clear(&call);
     PARSE("call-allow-certificate.bin", UCFL_METHOD_ALLOW_CERTIFICATE);
     g_assert_cmpstr(call.allow_certificate.host, ==, "192.168.1.20");
     g_assert_cmpuint(strlen(call.allow_certificate.sha256), ==, 64);
@@ -539,6 +546,91 @@ static void test_all_calls(void)
     g_assert_false(ucfl_method_has_view(UCFL_METHOD_CREATE));
 }
 
+/* setVolume with one argument: a double, an int or a bool */
+static int parse_volume(const char *key, int kind, double number, const char **error)
+{
+    struct ucfl_writer w;
+    struct ucfl_call call = { 0 };
+    int err;
+
+    ucfl_writer_init(&w);
+    ucfl_put_method_call(&w, "setVolume");
+    ucfl_put_map(&w, 1);
+    ucfl_put_string(&w, key);
+    if (kind == 0)
+        ucfl_put_double(&w, number);
+    else if (kind == 1)
+        ucfl_put_int(&w, (int64_t) number);
+    else
+        ucfl_put_bool(&w, number != 0);
+    *error = NULL;
+    err = ucfl_parse_call(w.data, w.size, false, &call, error);
+    if (!err)
+        g_assert_cmpfloat(call.set_volume.volume, ==, number);
+    ucfl_call_clear(&call);
+    ucfl_writer_free(&w);
+    return err;
+}
+
+/* the page sound methods (library 0.12.0): the volume is a number in 0..1, a Dart int counts as one */
+static void test_sound_arguments(void)
+{
+    const char *error;
+    const char *keys[] = { "allowed" }, *strings[] = { "yes" };
+    struct ucfl_writer w;
+    struct ucfl_call call;
+
+    g_assert_cmpint(parse_volume("volume", 0, 0.0, &error), ==, 0);
+    g_assert_cmpint(parse_volume("volume", 0, 1.0, &error), ==, 0);
+    g_assert_cmpint(parse_volume("volume", 0, 0.37, &error), ==, 0);
+    g_assert_cmpint(parse_volume("volume", 1, 1, &error), ==, 0);
+    g_assert_cmpint(parse_volume("volume", 1, 0, &error), ==, 0);
+    g_assert_cmpint(parse_volume("volume", 0, 1.01, &error), ==, EINVAL);
+    g_assert_nonnull(strstr(error, "volume"));
+    g_assert_cmpint(parse_volume("volume", 0, -0.01, &error), ==, EINVAL);
+    g_assert_cmpint(parse_volume("volume", 1, 50, &error), ==, EINVAL);
+    g_assert_cmpint(parse_volume("volume", 0, (double) NAN, &error), ==, EINVAL);
+    g_assert_cmpint(parse_volume("volume", 0, (double) INFINITY, &error), ==, EINVAL);
+    g_assert_cmpint(parse_volume("volume", 2, 1, &error), ==, EINVAL);
+    g_assert_cmpint(parse_volume("level", 0, 0.5, &error), ==, EINVAL);
+    g_assert_nonnull(strstr(error, "volume"));
+    /* no arguments */
+    ucfl_writer_init(&w);
+    ucfl_put_method_call(&w, "setVolume");
+    ucfl_put_null(&w);
+    g_assert_cmpint(ucfl_parse_call(w.data, w.size, false, &call, &error), ==, EINVAL);
+    ucfl_call_clear(&call);
+    ucfl_writer_free(&w);
+    ucfl_writer_init(&w);
+    ucfl_put_method_call(&w, "setBackgroundPlayback");
+    ucfl_put_null(&w);
+    g_assert_cmpint(ucfl_parse_call(w.data, w.size, false, &call, &error), ==, EINVAL);
+    g_assert_nonnull(strstr(error, "allowed"));
+    ucfl_call_clear(&call);
+    ucfl_writer_free(&w);
+    /* a string is no bool */
+    ucfl_writer_init(&w);
+    ucfl_put_method_call(&w, "setBackgroundPlayback");
+    ucfl_put_map(&w, 1);
+    ucfl_put_string(&w, keys[0]);
+    ucfl_put_string(&w, strings[0]);
+    g_assert_cmpint(ucfl_parse_call(w.data, w.size, false, &call, &error), ==, EINVAL);
+    ucfl_call_clear(&call);
+    ucfl_writer_free(&w);
+    /* false */
+    ucfl_writer_init(&w);
+    ucfl_put_method_call(&w, "setBackgroundPlayback");
+    ucfl_put_map(&w, 1);
+    ucfl_put_string(&w, "allowed");
+    ucfl_put_bool(&w, false);
+    g_assert_cmpint(ucfl_parse_call(w.data, w.size, false, &call, &error), ==, 0);
+    g_assert_cmpint(call.method, ==, UCFL_METHOD_SET_BACKGROUND_PLAYBACK);
+    g_assert_false(call.set_background_playback.allowed);
+    g_assert_false(ucfl_method_has_view(call.method));
+    ucfl_call_clear(&call);
+    ucfl_writer_free(&w);
+}
+
 /* a call of method with viewId 1 and the given string arguments */
 static int parse_map(const char *method, const char *const *keys, const char *const *strings, size_t n,
                      const char **error)
@@ -631,7 +723,7 @@ static void test_all_replies_and_events(void)
     static const char *const all[] = { "refreshRate",     "dragThreshold", "newSized",  "whenRendered",
                                        "pinchZoom",       "requests",      "originHeaders", "userAgent",
                                        "cookies",         "allowCertificate", "tlsErrorsPolicy", "colorScheme",
-                                       "clearData",       "deviceApi" };
+                                       "clearData",       "deviceApi",     "volume",    "backgroundPlayback" };
     struct ucfl_writer w;
 
 #define CHECK(name, put)                                                                                               \
@@ -767,6 +859,7 @@ int main(int argc, char **argv)
     g_test_add_func("/protocol/stats", test_stats);
     g_test_add_func("/protocol/all-calls", test_all_calls);
     g_test_add_func("/protocol/invalid-enums", test_invalid_enums);
+    g_test_add_func("/protocol/sound-arguments", test_sound_arguments);
     g_test_add_func("/protocol/all-replies-and-events", test_all_replies_and_events);
     g_test_add_func("/protocol/more-names", test_more_names);
     g_test_add_func("/protocol/log-origin", test_log_origin);

@@ -38,3 +38,6 @@ tests/test-device-asan
 tests/test-load-error-asan
 uc_device_shim.h
 uc_device_shim.h.tmp
+tests/test-sound
+tests/test-sound-asan
+tests/test-sound-alsa

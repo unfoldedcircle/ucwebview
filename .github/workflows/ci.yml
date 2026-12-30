@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential clang libclang-rt-dev pkgconf libglib2.0-dev \
-            libegl-dev dbus libsystemd-dev
+            libegl-dev libasound2-dev dbus libsystemd-dev
           command -v node || sudo apt-get install -y --no-install-recommends nodejs
 
       - name: lib unit tests
@@ -88,7 +88,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkgconf python3 libglib2.0-dev libegl-dev \
-            libgles-dev libpng-dev libsoup-3.0-dev libxkbcommon-dev
+            libgles-dev libpng-dev libsoup-3.0-dev libxkbcommon-dev libasound2-dev
 
       - name: Cache the WPE WebKit release tarball
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -586,8 +586,68 @@ static void test_global_methods(void)
     assert_log_has(&h, "global_allow_certificate 192.168.1.20 0123456789abcdef");
     assert_null_reply(&h, send_fixture(&h, "call-set-refresh-rate.bin"));
     assert_log_has(&h, "global_set_refresh_rate 50");
+    /* page sound (library 0.12.0) */
+    assert_null_reply(&h, send_fixture(&h, "call-set-volume.bin"));
+    assert_log_has(&h, "global_set_volume 0.5");
+    assert_null_reply(&h, send_fixture(&h, "call-set-background-playback.bin"));
+    assert_log_has(&h, "global_set_background_playback 1");
     /* none of them initialises the library (they may come first, the library keeps the values) */
     g_assert_null(strstr(h.fake.log(), "global_init"));
+    harness_free(&h);
+}
+
+/* the page sound methods: before and after the initialisation, a system without a page volume, an older library */
+static void test_page_sound(void)
+{
+    struct harness h;
+    struct ucfl_value value;
+    g_autoptr(GBytes) reply = NULL;
+
+    harness_init(&h);
+    /* before the initialisation, in the order a host sends its settings */
+    assert_null_reply(&h, send_fixture(&h, "call-set-volume.bin"));
+    assert_null_reply(&h, send_fixture(&h, "call-set-background-playback.bin"));
+    g_assert_cmpstr(h.fake.log(), ==, "global_set_volume 0.5\nglobal_set_background_playback 1\n");
+    create_view(&h);
+    assert_log_has(&h, "global_init");
+    /* and after it, with views */
+    h.fake.log_clear();
+    assert_null_reply(&h, send_fixture(&h, "call-set-volume.bin"));
+    assert_null_reply(&h, send_fixture(&h, "call-set-background-playback.bin"));
+    g_assert_cmpstr(h.fake.log(), ==, "global_set_volume 0.5\nglobal_set_background_playback 1\n");
+    /* a system without a page volume: the library returns -1, the call is refused and nothing else happens */
+    h.fake.fail("global_set_volume");
+    h.fake.log_clear();
+    assert_error(&h, send_fixture(&h, "call-set-volume.bin"), UCFL_ERROR_REFUSED);
+    g_assert_cmpstr(h.fake.log(), ==, "global_set_volume 0.5\n");
+    h.fake.fail("global_set_background_playback");
+    assert_error(&h, send_fixture(&h, "call-set-background-playback.bin"), UCFL_ERROR_REFUSED);
+    /* a volume out of range does not reach the library */
+    {
+        struct ucfl_writer w;
+
+        h.fake.fail("");
+        h.fake.log_clear();
+        ucfl_writer_init(&w);
+        ucfl_put_method_call(&w, "setVolume");
+        ucfl_put_map(&w, 1);
+        ucfl_put_string(&w, "volume");
+        ucfl_put_double(&w, 1.5);
+        assert_error(&h, send_writer(&h, &w), UCFL_ERROR_BAD_ARGUMENTS);
+        g_assert_cmpstr(h.fake.log(), ==, "");
+    }
+    harness_free(&h);
+
+    /* a library before 0.12.0: no feature, "unsupported", everything else as before */
+    harness_init_with(&h, FAKE_DIR "/fake-no-sound.so", NULL);
+    reply = take_reply(&h, send_fixture(&h, "call-hello.bin"));
+    decode_reply(reply, &value);
+    g_assert_cmpuint(ucfl_map_get(&value, "features")->list.count, ==, UCFL_FEATURE_COUNT - 2);
+    ucfl_value_clear(&value);
+    assert_error(&h, send_fixture(&h, "call-set-volume.bin"), UCFL_ERROR_UNSUPPORTED);
+    assert_error(&h, send_fixture(&h, "call-set-background-playback.bin"), UCFL_ERROR_UNSUPPORTED);
+    assert_null_reply(&h, send_fixture(&h, "call-set-color-scheme.bin"));
+    create_view(&h);
     harness_free(&h);
 }
 
@@ -952,6 +1012,7 @@ static void test_old_library(void)
         "call-allow-certificate.bin", "call-set-cookies.bin", "call-clear-data.bin", "call-set-magnification.bin",
         "call-when-rendered.bin", "call-reply-dialog.bin", "call-reply-auth.bin", "call-set-origin-headers.bin",
         "call-set-user-agent.bin", "call-set-device-api.bin", "call-set-device-state.bin", "call-device-event.bin",
+        "call-set-volume.bin", "call-set-background-playback.bin",
     };
     struct harness h;
     uc_webview *wv;
@@ -1223,6 +1284,7 @@ int main(int argc, char **argv)
     g_test_add_func("/host/lifecycle", test_lifecycle);
     g_test_add_func("/host/view-methods", test_view_methods);
     g_test_add_func("/host/global-methods", test_global_methods);
+    g_test_add_func("/host/page-sound", test_page_sound);
     g_test_add_func("/host/get-state", test_get_state);
     g_test_add_func("/host/events", test_events);
     g_test_add_func("/host/script-dialogs", test_script_dialogs);

@@ -50,6 +50,8 @@ enum ucfl_method {
     UCFL_METHOD_ALLOW_CERTIFICATE,
     UCFL_METHOD_SET_COOKIES,
     UCFL_METHOD_CLEAR_DATA,
+    UCFL_METHOD_SET_VOLUME,
+    UCFL_METHOD_SET_BACKGROUND_PLAYBACK,
     UCFL_METHOD_STATS,
     /* view lifecycle */
     UCFL_METHOD_CREATE,
@@ -136,6 +138,12 @@ struct ucfl_call {
         struct {
             unsigned types; /* UC_WEBVIEW_DATA_CACHE or UC_WEBVIEW_DATA_ALL */
         } clear_data;
+        struct {
+            double volume; /* 0..1 */
+        } set_volume;
+        struct {
+            bool allowed;
+        } set_background_playback;
         struct {
             int width, height;
             char *url;           /* NULL when not given */

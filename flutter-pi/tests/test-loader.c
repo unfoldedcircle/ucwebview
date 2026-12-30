@@ -49,7 +49,11 @@ static void test_complete(void)
     g_assert_cmpstr(names[0], ==, "refreshRate");
     g_assert_cmpstr(names[4], ==, "pinchZoom");
     g_assert_cmpstr(names[5], ==, "requests");
-    g_assert_cmpstr(names[UCFL_FEATURE_COUNT - 1], ==, "deviceApi");
+    g_assert_cmpstr(names[13], ==, "deviceApi");
+    g_assert_cmpstr(names[14], ==, "volume");
+    g_assert_cmpstr(names[UCFL_FEATURE_COUNT - 1], ==, "backgroundPlayback");
+    g_assert_cmpint(lib.global_set_volume(0.5), ==, 0);
+    g_assert_cmpint(lib.global_set_background_playback(1), ==, 0);
     g_assert_cmpstr(ucfl_feature_name(UCFL_FEATURE_COOKIES), ==, "cookies");
     g_assert_null(ucfl_feature_name(UCFL_FEATURE_COOKIES | UCFL_FEATURE_USER_AGENT));
     g_assert_null(ucfl_feature_name(0));
@@ -66,8 +70,34 @@ static void test_old(void)
     g_assert_null(lib.global_set_refresh_rate);
     g_assert_null(lib.library_version);
     g_assert_null(lib.request_reply);
+    g_assert_null(lib.global_set_volume);
+    g_assert_null(lib.global_set_background_playback);
     g_assert_nonnull(lib.load_html); /* required */
     g_assert_cmpuint(lib.features, ==, 0);
+}
+
+static int volume_stub(double volume)
+{
+    (void) volume;
+    return 0;
+}
+
+/* a library before 0.12.0: everything but the two page sound features */
+static void test_no_sound(void)
+{
+    struct ucfl_lib lib;
+    char reason[256];
+
+    g_assert_true(ucfl_lib_load(&lib, FAKE_DIR "/fake-no-sound.so", reason, sizeof(reason)));
+    g_assert_null(lib.global_set_volume);
+    g_assert_null(lib.global_set_background_playback);
+    g_assert_nonnull(lib.library_version);
+    g_assert_cmpuint(lib.features, ==,
+                     ((1u << UCFL_FEATURE_COUNT) - 1) & ~(UCFL_FEATURE_VOLUME | UCFL_FEATURE_BACKGROUND_PLAYBACK));
+    /* each of the two is a feature of its own */
+    lib.global_set_volume = volume_stub;
+    g_assert_true(ucfl_lib_features(&lib) & UCFL_FEATURE_VOLUME);
+    g_assert_false(ucfl_lib_features(&lib) & UCFL_FEATURE_BACKGROUND_PLAYBACK);
 }
 
 /* the device API needs all three functions, as remote-ui's WebViewLibrary::deviceApiAvailable() */
@@ -120,6 +150,7 @@ int main(int argc, char **argv)
     g_test_add_func("/loader/missing", test_missing);
     g_test_add_func("/loader/complete", test_complete);
     g_test_add_func("/loader/old", test_old);
+    g_test_add_func("/loader/no-sound", test_no_sound);
     g_test_add_func("/loader/partial-feature", test_partial_feature);
     g_test_add_func("/loader/other-api-version", test_other_api_version);
     g_test_add_func("/loader/incomplete", test_incomplete);

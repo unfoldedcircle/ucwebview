@@ -27,10 +27,13 @@
 #include "uc_requests_wk.h"
 #include "uc_site.h"
 #include "uc_site_wk.h"
+#include "uc_sound.h"
+#include "uc_sound_alsa.h"
 #include "uc_trace.h"
 #include "uc_uri_policy.h"
 
 #include <errno.h>
+#include <math.h>
 #include <string.h>
 
 #define UC_MIN_SIZE 1
@@ -96,7 +99,14 @@ static struct {
     gulong extensions_handler;  /* initialize-web-process-extensions of the default WebKitWebContext */
     char *default_ua;           /* WebKit's user agent + " UCRemote/<firmware version>" (library 0.8.2) */
     GPtrArray *views;           /* uc_webview*, in creation order */
+    /* page sound (library 0.12.0); may be set before uc_webview_global_init() */
+    gboolean background_playback;   /* uc_webview_global_set_background_playback(): hidden pages keep their sound */
 } global;
+
+/* The page volume (library 0.12.0, uc_sound.h): made at the first use, by uc_webview_global_set_volume() from any
+ * thread or by uc_webview_global_init(), and kept for the life of the process like the host's level in it. */
+static UcSound *page_sound;
+G_LOCK_DEFINE_STATIC (page_sound);
 
 typedef struct {
     uc_webview *owner;
@@ -253,6 +263,7 @@ uc_webview_global_get_refresh_rate (void)
 
 static const char *apply_pdf_viewer (WebKitSettings *settings, gboolean viewer);
 static const char *apply_hidden_page_throttling (WebKitSettings *settings);
+static gboolean apply_background_playback (WebKitSettings *settings);
 
 static WebKitNetworkSession *
 create_session (const char *data_dir, const char *cache_dir)
@@ -309,6 +320,7 @@ settings_new (const char **pdf_viewer_state, const char **throttling_state)
     const char *state = apply_pdf_viewer (settings, global.pdf_viewer);
     const char *throttling = apply_hidden_page_throttling (settings);
 
+    apply_background_playback (settings);
     if (pdf_viewer_state != NULL)
         *pdf_viewer_state = state;
     if (throttling_state != NULL)
@@ -388,6 +400,143 @@ apply_hidden_page_throttling (WebKitSettings *settings)
         return "hidden pages throttled";
     return found > 0 ? "hidden pages partly throttled (a feature is missing in this WebKit)"
                      : "no hidden page throttling in this WebKit";
+}
+
+/* ---- page sound (library 0.12.0) ------------------------------------------------------------------------------- */
+
+/* Sound of hidden pages (uc_webview_global_set_background_playback()): WebKit's RequiresPageVisibilityToPlayAudio is
+ * on unless the host allows background playback. A media element with sound then pauses when its page is hidden and
+ * plays on when it is shown (MediaElementSession.cpp:316-337), and play() of a hidden page is refused (:533). The
+ * element takes the setting when it is created (HTMLMediaElement.cpp:724-725), so a change reaches the elements made
+ * after it. WebKit's default is off for every port (UnifiedWebPreferences.yaml), which is why audio and video with
+ * sound played on behind a display that was off up to 0.11.x. Returns whether this WebKit has the setting. */
+static gboolean
+apply_background_playback (WebKitSettings *settings)
+{
+    WebKitFeatureList *features = webkit_settings_get_all_features ();
+    WebKitFeature *feature = webkit_feature_list_find (features, UC_SOUND_FEATURE_VISIBILITY);
+
+    if (feature != NULL)
+        webkit_settings_set_feature_enabled (settings, feature, !global.background_playback);
+    webkit_feature_list_unref (features);
+    return feature != NULL;
+}
+
+static const char *
+background_playback_words (gboolean found)
+{
+    if (!found)
+        return "this WebKit cannot pause the sound of hidden pages";
+    return global.background_playback ? "hidden pages keep playing sound (the host allows it)"
+                                      : "audio and video with sound pause while their page is hidden";
+}
+
+/* The page volume of the process, from the environment the system set up (uc_sound.h). */
+static UcSound *
+page_sound_get (void)
+{
+    UcSound *sound;
+
+    G_LOCK (page_sound);
+    if (page_sound == NULL)
+        page_sound = uc_sound_new (g_getenv (UC_SOUND_ENV_PCM), g_getenv (UC_SOUND_ENV_CONTROL_PCM),
+                                   g_getenv (UC_SOUND_ENV_CONTROL), uc_sound_alsa_backend (), NULL);
+    sound = page_sound;
+    G_UNLOCK (page_sound);
+    return sound;
+}
+
+/* One line about a level that was written or could not be written; nothing for a system without a page volume. */
+static void
+log_page_volume (UcSound *sound, UcSoundState state)
+{
+    gboolean from_host;
+    double volume = uc_sound_get_volume (sound, &from_host);
+    const char *control = g_getenv (UC_SOUND_ENV_CONTROL);
+    long value, max;
+
+    if (state == UC_SOUND_APPLIED) {
+        uc_sound_get_written (sound, &value, &max);
+        g_message ("ucwebview: page volume %.0f %% (%s): control \"%s\" set to %ld of %ld", volume * 100.0,
+                   from_host ? "host" : "default until the host sets one", control, value, max);
+    } else if (state == UC_SOUND_FAILED) {
+        g_warning ("ucwebview: cannot set the page volume to %.0f %%: control \"%s\" of the PCM \"%s\": %s. Pages play "
+                   "at the level the control has", volume * 100.0, control, g_getenv (UC_SOUND_ENV_CONTROL_PCM),
+                   g_strerror (-uc_sound_get_error (sound)));
+    }
+}
+
+/* uc_webview_global_init(): the control is created and the level written at every start, so that a new control never
+ * stays at the plugin's 0 dB and a host that sets no level gets the default. A failure is a warning: the web view
+ * works without it. Returns the words for the start line. */
+static const char *
+start_page_sound (void)
+{
+    const char *pcm = g_getenv (UC_SOUND_ENV_PCM);
+    const char *host_pcm = g_getenv (UC_SOUND_ENV_PAGE_PCM);
+    guint count = uc_sound_configured_count (pcm, g_getenv (UC_SOUND_ENV_CONTROL_PCM), g_getenv (UC_SOUND_ENV_CONTROL));
+    UcSound *sound = page_sound_get ();
+    UcSoundState state = uc_sound_start (sound);
+
+    log_page_volume (sound, state);
+    if (count > 0 && count < 3)
+        g_warning ("ucwebview: the page volume needs " UC_SOUND_ENV_PCM ", " UC_SOUND_ENV_CONTROL_PCM " and "
+                   UC_SOUND_ENV_CONTROL ": only %u of them set, ignored", count);
+    if (state != UC_SOUND_OFF && host_pcm != NULL && g_strcmp0 (host_pcm, pcm) == 0)
+        g_message ("ucwebview: " UC_SOUND_ENV_PAGE_PCM " is set for this process too: its own sound follows the page "
+                   "volume");
+    switch (state) {
+    case UC_SOUND_APPLIED:
+        return "page volume set";
+    case UC_SOUND_FAILED:
+        return "page volume not set (see the warning)";
+    case UC_SOUND_OFF:
+    default:
+        if (uc_sound_alsa_backend () == NULL)
+            return "no page volume (built without ALSA)";
+        return count == 0 ? "no page volume on this system" : "no page volume (incomplete configuration)";
+    }
+}
+
+UC_EXPORT int
+uc_webview_global_set_volume (double volume)
+{
+    UcSound *sound;
+    int result;
+
+    if (isnan (volume)) {
+        g_warning ("ucwebview: set_volume() refused: not a number");
+        return -1;
+    }
+    sound = page_sound_get ();
+    result = uc_sound_set_volume (sound, volume);
+    log_page_volume (sound, uc_sound_get_state (sound));
+    return result;
+}
+
+UC_EXPORT int
+uc_webview_global_set_background_playback (int allowed)
+{
+    gboolean found;
+
+    if (!on_ui_thread (G_STRFUNC))
+        return -1;
+    global.background_playback = allowed != 0;
+    if (global.settings == NULL)
+        return 0;   /* applied and logged by uc_webview_global_init() */
+    found = apply_background_playback (global.settings);
+    /* the views with settings of their own (uc_webview_set_user_agent()) */
+    for (guint i = 0; global.views != NULL && i < global.views->len; i++) {
+        uc_webview *wv = g_ptr_array_index (global.views, i);
+
+        if (wv->own_settings != NULL)
+            apply_background_playback (wv->own_settings);
+    }
+    if (found)
+        g_message ("ucwebview: %s, for pages loaded from now on", background_playback_words (TRUE));
+    else
+        g_warning ("ucwebview: set_background_playback(%d): %s", allowed, background_playback_words (FALSE));
+    return found ? 0 : -1;
 }
 
 /* ---- site settings of the process (library 0.8.0) ------------------------------------------------------------ */
@@ -639,6 +788,13 @@ uc_webview_global_init (void *egl_display, const char *data_dir, const char *cac
     g_message ("ucwebview: site settings: %s, TLS errors %s, %u host(s) with a certificate exception, %s color scheme",
                extension_state, global.tls_ignore ? "ignored" : "checked", uc_tls_exceptions_size (global.tls),
                global.dark ? "dark" : "light");
+    /* page sound (library 0.12.0): the volume control and its level, what the settings above do with hidden pages */
+    {
+        const char *volume_state = start_page_sound ();
+
+        g_message ("ucwebview: page sound: %s, %s", volume_state,
+                   background_playback_words (apply_background_playback (global.settings)));
+    }
     return 0;
 }
 
@@ -1573,6 +1729,14 @@ view_new (int width, int height, const uc_webview_callbacks *callbacks, void *us
     if (!clamp_size (&width, &height))
         g_warning ("ucwebview: view size clamped to %dx%d", width, height);
 
+    /* a page volume that could not be set at the start: again before this view's pages can play */
+    {
+        UcSound *sound = page_sound_get ();
+
+        if (uc_sound_get_state (sound) == UC_SOUND_FAILED && uc_sound_retry (sound) == UC_SOUND_APPLIED)
+            log_page_volume (sound, UC_SOUND_APPLIED);
+    }
+
     wv = g_new0 (uc_webview, 1);
     wv->cb = *callbacks;
     wv->user = user;
@@ -1789,10 +1953,18 @@ UC_EXPORT void
 uc_webview_set_mapped (uc_webview *wv, int mapped)
 {
     CHECK_VIEW (wv);
-    if (mapped)
+    if (mapped) {
         wpe_view_map (WPE_VIEW (wv->view));
-    else
-        wpe_view_unmap (WPE_VIEW (wv->view));
+        return;
+    }
+    /* The page's fullscreen mode ends first (library 0.12.0): a video in a document with a fullscreen element is
+     * never "hidden" for WebKit (HTMLMediaElement.cpp:7118-7130), so neither its own pause of silent playback nor
+     * the pause of audible playback (apply_background_playback()) would reach it, and it would play on while the
+     * display is off. Dropping the toplevel's state makes WebKit leave fullscreen (WPEWebViewPlatform.cpp:316-318);
+     * the page is hidden in the same main loop iteration and the element pauses once it is out of fullscreen. */
+    if (wpe_toplevel_get_state (wv->toplevel) & WPE_TOPLEVEL_STATE_FULLSCREEN)
+        wpe_toplevel_unfullscreen (wv->toplevel);
+    wpe_view_unmap (WPE_VIEW (wv->view));
 }
 
 UC_EXPORT void

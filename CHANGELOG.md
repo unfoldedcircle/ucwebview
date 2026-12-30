@@ -5,6 +5,45 @@ All notable changes to this project are documented in this file. The format is b
 [README](README.md#abi-and-versioning): a minor release adds exports or callbacks within `UC_WEBVIEW_API_VERSION`,
 a patch release changes behaviour without a new export or type.
 
+## Unreleased
+
+### Added
+
+- libucwebview: `uc_webview_global_set_volume(volume)` sets one volume for the sound of all web pages (media elements,
+  Media Source Extensions, the Web Audio API, frames, every view), a linear factor from 0.0 (silent) to 1.0
+  (unchanged), apart from the host application's own sound. The page cannot see or change it. WebKit has no such
+  volume, so it is a control of the system's sound configuration: the system gives the web processes an ALSA playback
+  PCM of their own with a volume control and names it to the library in three environment variables
+  (`UC_WEBVIEW_AUDIO_PCM`, `UC_WEBVIEW_AUDIO_CONTROL_PCM`, `UC_WEBVIEW_AUDIO_VOLUME_CONTROL`; the configuration is in
+  lib/README.md, "Page sound"). The library creates the control without opening the sound hardware and writes the
+  level at every `uc_webview_global_init()`, 0.8 until the host sets one, and at every call, also before the
+  initialisation and from any thread. On a system without the three variables nothing changes and the function
+  returns -1. The library's web process extension tells the web processes which PCM to play to.
+- libucwebview: `uc_webview_global_set_background_playback(allowed)` decides whether audio and video with sound keep
+  playing while their page is hidden (the view is unmapped), for pages loaded after the call. Both functions are new
+  exports within API version 1 (54 instead of 52): hosts resolve them with `dlsym()`, an older library has neither.
+- flutter-pi plugin: the methods `setVolume` (`volume: double`, 0..1) and `setBackgroundPlayback` (`allowed: bool`)
+  with the features `volume` and `backgroundPlayback`; both may come before `initialize`. The protocol version stays
+  1; two new golden files (87).
+- ucwebview-test: `--sound-test` checks the sound of hidden pages, the fullscreen rule and the background playback
+  setting with a page that plays silence; `--volume F` and `--background-playback 0|1` pass the settings to the
+  library in every mode; `--selftest` covers the two functions before the initialisation.
+
+### Changed
+
+- libucwebview: audio and video with sound now pause while their page is hidden and go on by themselves when it is
+  shown again; `play()` of a hidden page is rejected with `NotAllowedError`. Up to 0.11.0 they kept playing while the
+  view was unmapped, for example with the display off. This is the new default for every host, also one that does
+  not know the new function; `uc_webview_global_set_background_playback(1)` brings the old behaviour back. Sound a
+  page makes with the Web Audio API alone still plays on (WebKit does not pause it for a hidden page).
+- libucwebview: `uc_webview_set_mapped(0)` ends the page's fullscreen mode first. WebKit never treats a video in
+  fullscreen as hidden, so it played on behind a display that was off; it now pauses like the rest of the page and is
+  back in the page, not in fullscreen, when the view is mapped again.
+- Build: the library links alsa-lib for the page volume when pkg-config finds it (`WITH_ALSA=auto`, the default).
+  `WITH_ALSA=1` requires it, `WITH_ALSA=0` builds without: the two functions are exported either way, the volume then
+  returns -1. New link dependencies of `libucwebview.so.1`: `libasound.so.2` (with ALSA) and `libm`; the web process
+  extension links `libm`.
+
 ## [0.11.0] - 2026-11-25
 
 ### Added
